@@ -1702,7 +1702,7 @@ IDE_Morph.prototype.createControlBar = function () {
                 ' (' + myself.scene.name + ')' : '';
         name = (myself.getProjectName() || localize('untitled'));
         if (!myself.config.preserveTitle) {
-            document.title = "Snap! " +
+            document.title = "PatruLINO!! " +
                 (myself.getProjectName() ? name : SnapVersion);
         }
         txt = new StringMorph(
