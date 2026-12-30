@@ -9,7 +9,7 @@
     written by Jens Mönig
     jens@moenig.org
 
-    Copyright (C) 2025 by Jens Mönig
+    Copyright (C) 2026 by Jens Mönig
 
     This file is part of Snap!.
 
@@ -81,17 +81,17 @@ BlockRemovalDialogMorph,TableMorph, isSnapObject, isRetinaEnabled, SliderMorph,
 disableRetinaSupport, enableRetinaSupport, isRetinaSupported, MediaRecorder,
 Animation, BoxMorph, BlockDialogMorph, RingMorph, Project, ZERO, BLACK, CLEAR,
 BlockVisibilityDialogMorph, ThreadManager, isString, SnapExtensions, snapEquals,
-HatBlockMorph*/
+HatBlockMorph, ZOOM*/
 
-/*jshint esversion: 8*/
+/*jshint esversion: 11*/
 
 // Global stuff ////////////////////////////////////////////////////////
 
-modules.gui = '2025-August-29';
+modules.gui = '2026-December-16';
 
 // Declarations
 
-var SnapVersion = '11.0.0';
+var SnapVersion = '12.4.6';
 
 var IDE_Morph;
 var ProjectDialogMorph;
@@ -127,12 +127,16 @@ IDE_Morph.prototype.setDefaultDesign = function () { // skeuomorphic
     MorphicPreferences.isFlat = false;
     IDE_Morph.prototype.scriptsPaneTexture = this.scriptsTexture();
     SyntaxElementMorph.prototype.contrast = 65;
+    DialogBoxMorph.prototype.corner = 12;
+    DialogBoxMorph.prototype.padding = 14;
 };
 
 IDE_Morph.prototype.setFlatDesign = function () {
     MorphicPreferences.isFlat = true;
     IDE_Morph.prototype.scriptsPaneTexture = null;
     SyntaxElementMorph.prototype.contrast = 20;
+    DialogBoxMorph.prototype.corner = 8;
+    DialogBoxMorph.prototype.padding = 10;
 };
 
 IDE_Morph.prototype.setDefaultTheme = function () { // dark
@@ -177,6 +181,8 @@ IDE_Morph.prototype.setDefaultTheme = function () { // dark
     SceneIconMorph.prototype.labelColor
         = IDE_Morph.prototype.buttonLabelColor;
 
+    DialogBoxMorph.prototype.color = PushButtonMorph.prototype.color;
+
     ScriptsMorph.prototype.feedbackColor = WHITE;
 };
 
@@ -219,6 +225,8 @@ IDE_Morph.prototype.setBrightTheme = function () {
         = IDE_Morph.prototype.buttonLabelColor;
     SceneIconMorph.prototype.labelColor
         = IDE_Morph.prototype.buttonLabelColor;
+
+    DialogBoxMorph.prototype.color = IDE_Morph.prototype.frameColor;
 
     ScriptsMorph.prototype.feedbackColor = new Color(153, 255, 213);
 };
@@ -266,11 +274,13 @@ function IDE_Morph(config = {}) {
         hideCategories: bool, hide/show the palette block category buttons
         hideProjectName:bool, hide/show the project title in the tool bar
         noProjectItems: bood, hide/show project specific menu items
+        noStorageItems: bool, hide/show only the load/save menu items
         noDefaultCat:   bool, hide/show the buit-in bloc category buttons
         noSpriteEdits:  bool, hide/show the corral & sprite controls/menus
         noSprites:      bool, hide/show the stage, corral, sprite editor
         noPalette:      bool, hide/show the palette including the categories
         noImports:      bool, disable/allow importing files via drag&drop
+        noShare:        bool, disable/allow sharing and publishing projects
         noOwnBlocks:    bool, hider/show "make a block" and "make a category"
         noRingify:      bool, disable/enable "ringify"/"unringify" in ctx menu
         noUserSettings: bool, disable/enable persistent user preferences
@@ -279,6 +289,7 @@ function IDE_Morph(config = {}) {
                                 with unsaved changes
         preserveTitle:  bool, do not set the tab title dynamically to reflect
                                 the current Snap! version
+        zoom:           num, global zoom factor, e.g. 1.25
         blocksZoom:     num, zoom factor for blocks, e.g. 1.5
         blocksFade:     num, fading percentage for blocks, e.g. 85
         zebra:          num, contrast percentage for nesting same-color blocks
@@ -310,6 +321,9 @@ IDE_Morph.prototype.init = function (config) {
     this.isAddingScenes = false;
     this.isAddingNextScene = false;
 
+    // tutorial scene(s)
+    this.tutorial = null; // active dialog box or tutorial pane, if any
+
     // editor
     this.globalVariables = this.scene.globalVariables;
     this.currentSprite = this.scene.addDefaultSprite();
@@ -332,6 +346,7 @@ IDE_Morph.prototype.init = function (config) {
     this.stageHandle = null;
     this.corralBar = null;
     this.corral = null;
+    this.zoomBar = null;
 
     this.embedPlayButton = null;
     this.embedOverlay = null;
@@ -424,6 +439,8 @@ IDE_Morph.prototype.openIn = function (world) {
 
     this.buildPanes();
     world.add(this);
+    this.applySavedMagnification();
+    // this.applySavedStageScale(); // commented out for now
     world.userMenu = this.userMenu;
 
     // override SnapCloud's user message with Morphic
@@ -459,7 +476,10 @@ IDE_Morph.prototype.openIn = function (world) {
         if (dict.embedMode) {
             myself.setEmbedMode();
         }
-        if (dict.editMode) {
+        if (dict.editMode ||
+            myself.config.noSprites ||
+            myself.scene.createdFromTemplate
+        ) {
             myself.toggleAppMode(false);
         } else {
             myself.toggleAppMode(true);
@@ -469,10 +489,18 @@ IDE_Morph.prototype.openIn = function (world) {
         }
         if (dict.hideControls) {
             myself.controlBar.hide();
-            window.onbeforeunload = nop;
+            window.noExitWarning = true;
         }
         if (dict.noExitWarning) {
-            window.onbeforeunload = window.cachedOnbeforeunload;
+            window.noExitWarning = true;
+        }
+        if (dict.noShare) {
+            myself.config.noShare = true;
+        }
+        if (dict.hideCloudMenu) {
+            myself.config.hideCloudMenu = true;
+            myself.controlBar.cloudButton.hide();
+            myself.controlBar.fixLayout();
         }
         if (dict.blocksZoom) {
             myself.savingPreferences = false;
@@ -505,11 +533,9 @@ IDE_Morph.prototype.openIn = function (world) {
     }
 
     function isLoadingAssets() {
-        return myself.sprites.asArray().concat([myself.stage]).some(any =>
-            (any.costume ? any.costume.loaded !== true : false) ||
-            any.costumes.asArray().some(each => each.loaded !== true) ||
-            any.sounds.asArray().some(each => each.loaded !== true)
-        );
+        return myself.scenes.itemsArray().some(any =>
+            any.stage.allAssets().some(each =>
+                each.loaded !== true));
     }
 
     // dynamic notifications from non-source text files
@@ -817,12 +843,15 @@ IDE_Morph.prototype.openIn = function (world) {
         this.loadNewProject = true;
         this.setLanguage(this.userLanguage, interpretUrlAnchors);
     } else {
-        interpretUrlAnchors.call(this);
+        this.onNextStep = () => interpretUrlAnchors.call(this);
     }
 
     if (location.protocol === 'file:') {
         Process.prototype.enableJS = true;
-    } else {
+    } else if (!this.config.noCloud) {
+        // honor config.noCloud here at startup: applyConfigurations() below
+        // does disable the cloud, but only after these requests would
+        // already have been sent
         if (!sessionStorage.username) {
             // check whether login should persist across browser sessions
             this.cloud.initSession(initUser);
@@ -855,6 +884,8 @@ IDE_Morph.prototype.applyConfigurations = function () {
                 this.getURL(
                     cnf.load,
                     projectData => {
+                        this.buildPanes();
+                        this.fixLayout();
                         if (projectData.indexOf('<snapdata') === 0) {
                             this.rawOpenCloudDataString(projectData);
                         } else if (
@@ -966,7 +997,7 @@ IDE_Morph.prototype.applyConfigurations = function () {
 
     // disable onbeforeunload close warning
     if (cnf.noExitWarning) {
-        window.onbeforeunload = window.cachedOnbeforeunload;
+        window.noExitWarning = true;
     }
 };
 
@@ -977,7 +1008,7 @@ IDE_Morph.prototype.applyPaneHidingConfigurations = function () {
     if (cnf.hideControls) {
         this.logo.hide();
         this.controlBar.hide();
-        window.onbeforeunload = nop;
+        window.noExitWarning = true;
     }
 
     // hide categories
@@ -987,6 +1018,9 @@ IDE_Morph.prototype.applyPaneHidingConfigurations = function () {
 
     // no sprites
     if (cnf.noSprites) {
+        this.controlBar.stageSizeButton.hide();
+        this.controlBar.appModeButton.hide();
+        this.controlBar.startButton.hide();
         this.stage.hide();
         cnf.noSpriteEdits = true;
     }
@@ -1019,6 +1053,7 @@ IDE_Morph.prototype.buildPanes = function () {
     this.createSpriteEditor();
     this.createCorralBar();
     this.createCorral();
+    this.createZoomBar();
 };
 
 IDE_Morph.prototype.createLogo = function () {
@@ -1036,63 +1071,98 @@ IDE_Morph.prototype.createLogo = function () {
     // otherwise would be compromised by annoying browser security.
 
     // this.logo.texture = this.logoURL; // original code, commented out
-    // this.logo.texture = "data:image/png;base64," +
-    //     "iVBORw0KGgoAAAANSUhEUgAAACwAAAAYCAYAAACBbx+6AAAKiklEQVRYR5VXe3BU5RX/" +
-    //     "ne+7924SwiOEJJvwUCAgCZFBEtRatIlVlATLIwlFsCgdeYWICu1MfbKUabVVtBoDQlUc" +
-    //     "FCubEIpAAEUTrGhFGIXAAjZCFdhNQiTkQbK7997vdO7SREAo9P5zZ77HOb9zzu87D8JV" +
-    //     "fOyBwGIwEdg5XrcmKRExcoSCNQKgWwXRTYKQDAKUQi1DbASrjzgsdqdM8zc6d6o80LIB" +
-    //     "RR6oq1B52SN0pcteL+SUKbCdcw3lCUMsof2amAs0iVRNEoIhZYKoCcTtYBARxUUZ1IMZ" +
-    //     "CIZxWDG9oVSv1/tP8Z12ZHAVNMqBdSW9l9uPAGYGoQwicqjQUQsmZ9kLSf8FGyhzzyCB" +
-    //     "P8X1kO7TLaoREJuIxCeSzKNhWzRbKhgyRCwJZfcA2UOY+E4QTewZK2Ob2tQhIl6cPLmu" +
-    //     "LKLPC+n8O2X/P+CJAXLAXXzpfLD+sqRHesaKF5vbHZtil4bCA98YeO+2f19J0Yl3+wzV" +
-    //     "DH0GMz8cE0WxHSH8DZrxhPsX3x7rBO5YUFgI1Um3y8r0sCg8WOZgBQ54YPTJGNCPgehw" +
-    //     "qNl/zfTmJoe3Dt9OeN15LgObTUs/JNB9prvA9/mljNvblCkyh+7l6p3AxVxt2JiQalty" +
-    //     "IYB5AL5n5qWh1vqVA2cieCWjz+07AXd8C+eZAP71SY8Q6JlzfuajDPFMSkHg7brtSd1w" +
-    //     "Vr2hVIymxX97f2IO2nCPP2be0EDaWZuMVttoP2tGBd5/dfCpToHnKMZUvWSJzP5ZNSin" +
-    //     "uouv9RXX/MRW9lMgHkekaqCsVZDmZnfD4JMI7LXPPUgHXATaBVEvLDrg7tBgRDbrK9wz" +
-    //     "GHwnM0Xrmsg3bT4eC5XV2FzfYnS/fkzK9zU7aQ7MXxbvnxkk8UhYUTcGTGJyMsM/Okw5" +
-    //     "s3rVdY2Zs/foe1MyIw8UHjA8oCosEUA1cjw/AA94M/KUMOcQBW8gsptYuXYpa8Cr/aZW" +
-    //     "7Sss9Mrhw33swWJkV1eL6uoc6wFPVVRDo3stmDN/xOFAed95EHYps7o/Jb/hrc6QTXt0" +
-    //     "/4QzYa1Egd7TyCq3WEgBGkggMyGhbt2bnpyrDO8PJDizAYPbbS21Tw+rXk+BjzIQvhRF" +
-    //     "8ub6MlhiF4h6dKU1J1M4xD+xvnc/CaMKpN5LntywqHM9d77vrwCNrCxNG32x0Oxs1lzp" +
-    //     "vmtdQVnfe0DArGvsczNskUAaareWDP/SOT+2qKa/DkrtLu14k8HrW+JrsKbf1xFZN3ES" +
-    //     "khrbJ7tPxYYMMRpsxQi4ajaVDjnobI8vrslWLLc6186lNYBqX041hiyoDR339ovWNGs7" +
-    //     "GA3J+XUFneDGFft+T4zfCsYDm5enrzsfdF7R12lM1jsAfcPgNmJkMqE3AfEMWqYTlVpK" +
-    //     "vcDAbSCcEUCcIO6jSyzWSW04a8rXmGAw4yQYg5nQkxi9GHhu6/L0pbnzfbcxoZIUFXd5" +
-    //     "2KlEOR5Yfm/cACFduxnCl5zvv70TWN68/YNYauVSi77BNjs2CmDVQKF/WFIyJPTzh48m" +
-    //     "GVbwCwK6E+MJJtpBLKUi+1kC3wNShbaF40KDrkM7FrQ0S5PmsyCMd5xAzHMVYRgzzbCV" +
-    //     "/jkb4Z66En/WpGuisjryFIkGsFqrWN0XAXx+NQuUpyyJ70VPnz5jfapc7RNS7mltXLly" +
-    //     "tj5nzipzbPG+gTrrTzIwQ2guTZmhHUoXxdteGnYkd/6hfUR8cMsr6dM6jcwt+nokkbkL" +
-    //     "JBdseWXY6+dH5a6iw3dLUiuYsQJEPwXQurU07b7OM3c9ery3DLceAdHHgvl1xVQYIvzG" +
-    //     "AUzshXCqTsP65NtsxioQWgAVw2w/kFLQuGfPykw9a84eqzPV3D2vZgQJ7UEp9YfYDtXa" +
-    //     "mhwvLHs5QTRvKU2b3AW4+ND1YOwQQi3cXDJ8be78QwsZGCXAUgFDCdRPET8uGGMBiqlM" +
-    //     "WDcBHo9yMkVZ2RQ7d75vEzMGMMmFUqqO0b2H/dMBGym/zBB1Fe6PwBAgvAxgBYMWpuQH" +
-    //     "3nLq/5KdrA42f+Y69WXIdFKNA2pcsW+iYLzDjBIQZwHUWlmaNqnTsNzimiywtoFhL2PI" +
-    //     "YQTOZfDbAH1B4CwCTSfiJxXTHQTun5gQk/emZ2Aw3XPA8HkywuOKfZXElFJZmjYykik9" +
-    //     "LLrSWl1F0iyXIVaFgmqa5rI+NsO680LXJufXzedIo3ZhIv/Bi75qAvwMpEChrnJ52r1d" +
-    //     "kSg6MlqStYZBxwFKZ4XpW1ek7XTuTiiq6W+SfA/Ez4FxB0EkbylNG3fem4ljoR1hoFLY" +
-    //     "eJ50Kdtq/AcjHG7cFN/XDOu7AWpOzg+kH/DCiJdJXzFLocX7s5wK9+CivZnfne3WM0rD" +
-    //     "4ZYwhWO7dbjskD6VSPwOij1MmE2E+srS9LFdmWXu4dtJU2VgOgxgqFDqKc0V827YDCaC" +
-    //     "uIgYs1hxMQTdAubbFctJ21YM2z95ti85aGA5gFGsuISIHgNwshurWyKAAxXJy7q5sLA1" +
-    //     "qGb1za9/zVnzlyeu6h7TbdbZjmNT3flYN3XBvj+22noRA8cY6CBCFJgSFdQaM6ReMlyi" +
-    //     "nEDHKkvTZ3R5f77vTmIuZYlXSNEoEPKZcRiMehAsJ4URsEIJSiPmOQT+EKAWJhoEcIKm" +
-    //     "xFxbKottVICwrrI0fTY5Pa5N8iunh2i3w2MGT2lqdhTWlSWNj4kxNp0Nth8Qoe/vSCph" +
-    //     "c2rWgYk2EE8gYZNqs1l88feSjN0RPj908AZlo3X78uG1nYBnPHYoHh0dQweh+ZCzdgjx" +
-    //     "eU5B0Q0+2MduOtAsY+Paw3qo1daeAXFSFJnLJIm+LIi6a+Hq1ctG+bwvfBq97pueg4TR" +
-    //     "42jZi/07KFDh9ib20gpPnbH/4J4ceHLPSuhZc2AeW31tVFT34Fp3ojE50Gi9n5zqn0oj" +
-    //     "0HSp0nmpNY/HIzwez1VNF+OLD35gM4W3lqbn/W/5TBRYn7iISPaxFXn7Fvi/9Hgg0tNB" +
-    //     "zpRR571mIMtgSbcokXe2PcavKLaCYR4DFBT1qvWfnFZ984IFLU4rugRVoroaqKrKsZ0e" +
-    //     "0OmxT3qzrlOC7pZojmbWmcggWylACNh2nBYb9VG4LTy9ZuqOJY/31my9dMziF3vGvDug" +
-    //     "pSPb0GWzBdkEwWSdbs/aOPxXZZHIXTAidTbzzj9Srwns35QSgzDfJdjKBon+DM1m5gwi" +
-    //     "dAjhL0yahG/+VZnqSt1dazoC9yZDZs6G5dwNbEhcBIXHAdpFZCu2NQ0kmahdWZyoubQj" +
-    //     "aLMmbc/Z9pdR6a4Qv5bzYK2ufTwmZGUoTXxnsooxGByWetPTSRPC+yN9zeVC4OBd4gF5" +
-    //     "zhsanUY/w4PwiQ19R0plvQWmpckFdd7Lyagrd29i4Nvkgrpix/DTHaboHa1HaCKMDFLh" +
-    //     "9/lIo0c9/dmUOKkpXj36+TOuPm+KU8ZYSggfYGHYpMKSP+nwhzrnSnLCWZYOutyYEpm/" +
-    //     "fOCLp9268uQXQOpGZnKKTBtLinaYAgJJojZWfCsDBSTlFPfEEzVXy/3/5UCHZlecmh0B" +
-    //     "jrfLvBAJPlC/G1PlkNza0OkP4noGW4zVhkaTTAsWsTNnkDP02XSu82oTTPOSCgJvOw85" +
-    //     "0xE09MezY9mpQp7i87IHwOJ0IiRcSNOIAdkRmZEJ5D9/VBCtnsd7nAAAAABJRU5ErkJg" +
-    //     "gg==";
-    this.logo.texture = "data:image/png;base64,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KBDYBRo12/4+tu3GCeB/Bq60lr9SB2Y+Sa+1tPAR0LsNXFy3NHkPuNwBBp90yZAcyU9TyOeB9zP6pizQfwt0r7m9Nfdx+gCkqavEDXBwCIwVKHvd491d7b39e6bZ3w+u03K/ULnnVQAADRppVFh0WE1MOmNvbS5hZG9iZS54bXAAAAAAADw/eHBhY2tldCBiZWdpbj0i77u/IiBpZD0iVzVNME1wQ2VoaUh6cmVTek5UY3prYzlkIj8+Cjx4OnhtcG1ldGEgeG1sbnM6eD0iYWRvYmU6bnM6bWV0YS8iIHg6eG1wdGs9IlhNUCBDb3JlIDQuNC4wLUV4aXYyIj4KIDxyZGY6UkRGIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyI+CiAgPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIKICAgIHhtbG5zOnhtcE1NPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvbW0vIgogICAgeG1sbnM6c3RFdnQ9Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9zVHlwZS9SZXNvdXJjZUV2ZW50IyIKICAgIHhtbG5zOmRjPSJodHRwOi8vcHVybC5vcmcvZGMvZWxlbWVudHMvMS4xLyIKICAgIHhtbG5zOkdJTVA9Imh0dHA6Ly93d3cuZ2ltcC5vcmcveG1wLyIKICAgIHhtbG5zOnRpZmY9Imh0dHA6Ly9ucy5hZG9iZS5jb20vdGlmZi8xLjAvIgogICAgeG1sbnM6eG1wPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvIgogICB4bXBNTTpEb2N1bWVudElEPSJnaW1wOmRvY2lkOmdpbXA6OWUzZmJmODktZDY1ZC00YzlhLTgyYzgtMTIyYWQ5NGNhMjEzIgogICB4bXBNTTpJbnN0YW5jZUlEPSJ4bXAuaWlkOmY1MjRmMjQxLTRlNzAtNDAwNS05ODNhLTU2ZGI0ZjcxYzllMCIKICAgeG1wTU06T3JpZ2luYWxEb2N1bWVudElEPSJ4bXAuZGlkOjFkYjdmZTkzLTYzZmMtNGMyNS1iYjVmLWE0ZTdiYjg3NmJjNyIKICAgZGM6Rm9ybWF0PSJpbWFnZS9wbmciCiAgIEdJTVA6QVBJPSIyLjAiCiAgIEdJTVA6UGxhdGZvcm09IkxpbnV4IgogICBHSU1QOlRpbWVTdGFtcD0iMTY3OTQxNzE4MDYxNzMyOSIKICAgR0lNUDpWZXJzaW9uPSIyLjEwLjMwIgogICB0aWZmOk9yaWVudGF0aW9uPSIxIgogICB4bXA6Q3JlYXRvclRvb2w9IkdJTVAgMi4xMCI+CiAgIDx4bXBNTTpIaXN0b3J5PgogICAgPHJkZjpTZXE+CiAgICAgPHJkZjpsaQogICAgICBzdEV2dDphY3Rpb249InNhdmVkIgogICAgICBzdEV2dDpjaGFuZ2VkPSIvIgogICAgICBzdEV2dDppbnN0YW5jZUlEPSJ4bXAuaWlkOjQ0Zjg0NWQ2LTE5ODItNGNjNC1iOWEyLWFhZTNhYjMzNzdmOCIKICAgICAgc3RFdnQ6c29mdHdhcmVBZ2VudD0iR2ltcCAyLjEwIChMaW51eCkiCiAgICAgIHN0RXZ0OndoZW49IjIwMjMtMDMtMjFUMTI6NDY6MjAtMDQ6MDAiLz4KICAgIDwvcmRmOlNlcT4KICAgPC94bXBNTTpIaXN0b3J5PgogIDwvcmRmOkRlc2NyaXB0aW9uPgogPC9yZGY6UkRGPgo8L3g6eG1wbWV0YT4KICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAgICAgICAgICAgICAgICAgIAo8P3hwYWNrZXQgZW5kPSJ3Ij8+0ysjjQAAAAZiS0dEAP8A/wD/oL2nkwAAAAlwSFlzAAAeJAAAHiQBpunZywAAAAd0SU1FB+cDFRAuFOoJIsYAABAgSURBVGjerZp5cFzVlcZ/973eF3Vr321Jlnds7BjbxDHEJgTPsCchTDYqmUkmMwFSlRSVhJCFIVAkAUIGkgyTTLmYTKDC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";
+    this.logo.texture = "data:image/png;base64," +
+        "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";
 
     this.logo.render = function (ctx) {
         var gradient = ctx.createLinearGradient(
@@ -1158,6 +1228,12 @@ IDE_Morph.prototype.createControlBar = function () {
             activeColor,
             activeColor.lighter(40),
             activeColor.lighter(40)
+        ],
+        errorColor = new Color(173, 15, 0),
+        errorColors = [
+            errorColor,
+            errorColor.lighter(40),
+            errorColor.lighter(40)
         ],
         myself = this;
 
@@ -1359,23 +1435,35 @@ IDE_Morph.prototype.createControlBar = function () {
     button.labelShadowOffset = new Point(-1, -1);
     button.labelShadowColor = colors[1];
     button.fps = 4;
-    button.isActive = false;
+    button.shownState = 'idle'; // 'active', 'error'
 
     button.step = function () {
-        var isRunning;
+        var state;
         if (!myself.stage) {
             return;
         }
-        isRunning = !!myself.stage.threads.processes.length;
-        if (isRunning === this.isActive) {
+        if (myself.stage.threads.processes.length) {
+            state = myself.stage.threads.processes.some(any => any.errorFlag) ?
+                'error' : 'active';
+        } else {
+            state = 'idle';
+        }
+        if (state === this.shownState) {
             return;
         }
-        this.isActive = isRunning;
-        if (isRunning) {
+        this.shownState = state;
+        switch (state) {
+        case 'active':
             this.color = activeColors[0];
             this.highlightColor = activeColors[1];
             this.pressColor = activeColors[2];
-        } else {
+            break;
+        case 'error':
+            this.color = errorColors[0];
+            this.highlightColor = errorColors[1];
+            this.pressColor = errorColors[2];
+            break;
+        default: // 'idle'
             this.color = colors[0];
             this.highlightColor = colors[1];
             this.pressColor = colors[2];
@@ -1441,7 +1529,7 @@ IDE_Morph.prototype.createControlBar = function () {
     button = new PushButtonMorph(
         this,
         'settingsMenu',
-        new SymbolMorph('gears', 14)
+        new SymbolMorph('gear', 14)
         //'\u2699'
     );
     button.corner = 12;
@@ -1529,7 +1617,18 @@ IDE_Morph.prototype.createControlBar = function () {
         steppingButton.setRight(slider.left() - padding);
 
         settingsButton.setCenter(myself.controlBar.center());
-        settingsButton.setLeft(this.left());
+        settingsButton.setLeft(
+            Math.max(
+                this.left() - 55,
+                Math.min(
+                    this.left(),
+                    steppingButton.left() -
+                        settingsButton.width() -
+                        padding -
+                        35
+                )
+            )
+        );
 
         if (myself.config.hideSettings) {
             settingsButton.hide();
@@ -1541,7 +1640,7 @@ IDE_Morph.prototype.createControlBar = function () {
             projectButton.hide();
         }
 
-        if (myself.cloud.disabled) {
+        if (myself.cloud.disabled || myself.config.hideCloudMenu) {
             cloudButton.hide();
             projectButton.setRight(settingsButton.left() - padding);
         } else {
@@ -1556,6 +1655,7 @@ IDE_Morph.prototype.createControlBar = function () {
 
     this.controlBar.refreshSlider = function () {
         if (Process.prototype.enableSingleStepping && !myself.isAppMode) {
+            slider.value = Process.prototype.flashTime * 100 + 1;
             slider.fixLayout();
             slider.rerender();
             slider.show();
@@ -1602,7 +1702,7 @@ IDE_Morph.prototype.createControlBar = function () {
                 ' (' + myself.scene.name + ')' : '';
         name = (myself.getProjectName() || localize('untitled'));
         if (!myself.config.preserveTitle) {
-            document.title = "PatruLINO!! " +
+            document.title = "Snap! " +
                 (myself.getProjectName() ? name : SnapVersion);
         }
         txt = new StringMorph(
@@ -1630,17 +1730,27 @@ IDE_Morph.prototype.createControlBar = function () {
         );
         this.label.setCenter(this.center());
         this.label.setLeft(this.settingsButton.right() + padding);
+
+        this.label.mouseClickLeft = function () {
+            if (myself.hasUnsavedEdits()) {
+                myself.save();
+            }
+        };
+
         this.add(this.label);
     };
 };
 
 IDE_Morph.prototype.createCategories = function () {
     var myself = this,
+        primCats = this.primitiveCategories(),
         categorySelectionAction = this.scene.unifiedPalette ? scrollToCategory
             : changePalette,
         categoryQueryAction = this.scene.unifiedPalette ? queryTopCategory
             : queryCurrentCategory,
         shift = this.config.noDefaultCat ? 4 : 0,
+        dict = this.currentSprite.populatedCategories(),
+        customCats = SpriteMorph.prototype.customCategories,
         flag = true;
 
     if (this.categories) {
@@ -1667,16 +1777,17 @@ IDE_Morph.prototype.createCategories = function () {
     };
 
     this.categories.refreshEmpty = function () {
-        var dict = myself.currentSprite.emptyCategories();
-        dict.variables = dict.variables || dict.lists || dict.other;
-        this.buttons.forEach(cat => {
-            if (Object.hasOwn(dict, cat.category) && (dict[cat.category])) {
-                cat.enable();
-            } else {
-                cat.disable();
-            }
-        });
+        // retained for backwards compatibility in 3rd party extensions
+        myself.refreshEmptyCategories();
     };
+
+    // filter out empty custom categories
+    if (this.scene.hideEmptyCategories) {
+        customCats = new Map(
+            [...customCats.entries()].filter(([cat, flag]) =>
+                Object.hasOwn(dict, cat) && (dict[cat]))
+        );
+    }
 
     function changePalette(category) {
         return () => {
@@ -1701,6 +1812,13 @@ IDE_Morph.prototype.createCategories = function () {
     }
 
     function addCategoryButton(category) {
+        var button = categoryButton(category);
+        myself.categories.add(button);
+        myself.categories.buttons.push(button);
+        return button;
+    }
+
+    function categoryButton(category) {
         var labelWidth = 75,
             colors = [
                 myself.frameColor,
@@ -1733,8 +1851,6 @@ IDE_Morph.prototype.createCategories = function () {
         }
         button.fixLayout();
         button.refresh();
-        myself.categories.add(button);
-        myself.categories.buttons.push(button);
         return button;
     }
 
@@ -1777,9 +1893,12 @@ IDE_Morph.prototype.createCategories = function () {
     }
 
     function fixCategoriesLayout() {
-        var buttonWidth = myself.categories.children[0].width(),
-            buttonHeight = myself.categories.children[0].height(),
-            more = SpriteMorph.prototype.customCategories.size,
+        var button = categoryButton('motion'),
+            buttonWidth = button.width(),
+            buttonHeight = button.height(),
+            more = customCats.size,
+            len = primCats.length,
+            halve = Math.ceil(len / 2),
             border = 3,
             xPadding = (200 // myself.logo.width()
                 - border
@@ -1793,18 +1912,18 @@ IDE_Morph.prototype.createCategories = function () {
             i;
 
         myself.categories.children.forEach((button, i) => {
-            row = i < 8 ? i % 4 : i - 4;
-            col = (i < 4 || i > 7) ? 1 : 2;
+            row = i < len ? i % halve : i - Math.floor(len / 2);
+            col = (i < halve || i > (len - 1)) ? 1 : 2;
             button.setPosition(new Point(
                 l + (col * xPadding + ((col - 1) * buttonWidth)),
                 t + (((row - shift) + 1) * yPadding + ((row - shift) *
                         buttonHeight) + border) +
-                    (i > 7 ? border + 2 : 0)
+                    (i > (len - 1) ? border + 2 : 0)
             ));
         });
 
         if (shift) { // hide the built-in category buttons
-            for (i = 0; i < 8; i += 1) {
+            for (i = 0; i < len; i += 1) {
                 myself.categories.children[i].hide();
             }
         }
@@ -1815,26 +1934,26 @@ IDE_Morph.prototype.createCategories = function () {
             scroller.acceptsDrops = false;
             scroller.contents.acceptsDrops = false;
             scroller.setPosition(
-                new Point(0, myself.categories.children[8].top())
+                new Point(0, myself.categories.children[len].top())
             );
             scroller.setWidth(myself.paletteWidth);
             scroller.setHeight(buttonHeight * 6 + yPadding * 5);
 
             for (i = 0; i < more; i += 1) {
-                scroller.addContents(myself.categories.children[8]);
+                scroller.addContents(myself.categories.children[len]);
             }
             myself.categories.add(scroller);
             myself.categories.scroller = scroller;
             myself.categories.setHeight(
-                (4 + 1 - shift) * yPadding
-                    + (4 - shift) * buttonHeight
+                (halve + 1 - shift) * yPadding
+                    + (halve - shift) * buttonHeight
                     + 6 * (yPadding + buttonHeight) + border + 2
                     + 2 * border
             );
         } else {
             myself.categories.setHeight(
-                (4 + 1 - shift) * yPadding
-                    + (4 - shift) * buttonHeight
+                (halve + 1 - shift) * yPadding
+                    + (halve - shift) * buttonHeight
                     + (more ?
                         (more * (yPadding + buttonHeight) + border + 2)
                             : 0)
@@ -1843,15 +1962,11 @@ IDE_Morph.prototype.createCategories = function () {
         }
     }
 
-    SpriteMorph.prototype.categories.forEach(cat => {
-        if (!contains(['lists', 'other'], cat)) {
-            addCategoryButton(cat);
-        }
-    });
+    primCats.forEach(cat => addCategoryButton(cat));
 
     // sort alphabetically
     Array.from(
-        SpriteMorph.prototype.customCategories.keys()
+        customCats.keys()
     ).sort().forEach(name =>
         addCustomCategoryButton(
             name,
@@ -1861,6 +1976,44 @@ IDE_Morph.prototype.createCategories = function () {
 
     fixCategoriesLayout();
     this.add(this.categories);
+};
+
+IDE_Morph.prototype.primitiveCategories = function () {
+    // answer an array of categories for primitive blocks to be displayed
+    // as buttons. By default these are all the usual ones, e.g. motion, looks
+    // etc. but if the "hideEmptyCategories" setting is active only categories
+    // that are populated with at least one block in at least one agent (sprite
+    // or stage) in the current scene are answered
+    var categories = SpriteMorph.prototype.categories.filter(cat =>
+        !contains(['lists', 'other'], cat)),
+        all;
+    if (!this.scene.hideEmptyCategories) {
+        return categories;
+    }
+    all = this.sprites.asArray();
+    if (this.stage) {
+        all = all.concat(this.stage);
+    }
+    return categories.filter(prim =>
+        all.some(agent =>
+            agent.populatedCategories()[prim]));
+};
+
+IDE_Morph.prototype.refreshEmptyCategories = function () {
+    var dict = this.currentSprite.populatedCategories();
+    dict.variables = dict.variables || dict.lists || dict.other;
+    if (this.scene.hideEmptyCategories) {
+        this.createCategories();
+        this.createPaletteHandle();
+        this.fixLayout();
+    }
+    this.categories.buttons.forEach(cat => {
+        if (Object.hasOwn(dict, cat.category) && (dict[cat.category])) {
+            cat.enable();
+        } else {
+            cat.disable();
+        }
+    });
 };
 
 IDE_Morph.prototype.createPalette = function (forSearching) {
@@ -1920,10 +2073,10 @@ IDE_Morph.prototype.createPalette = function (forSearching) {
         };
     }
 
+    this.palette.wantsDropOf = (morph) => !(morph instanceof DialogBoxMorph);
+
     this.palette.reactToDropOf = (droppedMorph, hand) => {
-        if (droppedMorph instanceof DialogBoxMorph) {
-            this.world().add(droppedMorph);
-        } else if (droppedMorph instanceof SpriteMorph) {
+        if (droppedMorph instanceof SpriteMorph) {
             this.removeSprite(droppedMorph);
         } else if (droppedMorph instanceof SpriteIconMorph) {
             droppedMorph.destroy();
@@ -2079,27 +2232,35 @@ IDE_Morph.prototype.createSpriteBar = function () {
     addRotationStyleButton(0);
     this.rotationStyleButtons = rotationStyleButtons;
 
-    thumbnail = new Morph();
-    thumbnail.isCachingImage = true;
-    thumbnail.bounds.setExtent(thumbSize);
-    thumbnail.cachedImage = this.currentSprite.thumbnail(thumbSize);
+    if (this.currentSprite instanceof SpriteMorph) {
+        thumbnail = this.currentSprite.thumb(thumbSize);
+        thumbnail.step = function () {
+            if (thumbnail.version !== myself.currentSprite.version) {
+                thumbnail.changed();
+                thumbnail.version = myself.currentSprite.version;
+            }
+        };
+    } else {
+        thumbnail = new Morph();
+        thumbnail.isCachingImage = true;
+        thumbnail.bounds.setExtent(thumbSize);
+        thumbnail.cachedImage = this.currentSprite.thumbnail(thumbSize);
+        thumbnail.step = function () {
+            if (thumbnail.version !== myself.currentSprite.version) {
+                thumbnail.cachedImage = myself.currentSprite.thumbnail(
+                    thumbSize,
+                    thumbnail.cachedImage
+                );
+                thumbnail.changed();
+                thumbnail.version = myself.currentSprite.version;
+            }
+        };
+    }
     thumbnail.setPosition(
         rotationStyleButtons[0].topRight().add(new Point(5, 3))
     );
     this.spriteBar.add(thumbnail);
-
     thumbnail.fps = 3;
-
-    thumbnail.step = function () {
-        if (thumbnail.version !== myself.currentSprite.version) {
-            thumbnail.cachedImage = myself.currentSprite.thumbnail(
-                thumbSize,
-                thumbnail.cachedImage
-            );
-            thumbnail.changed();
-            thumbnail.version = myself.currentSprite.version;
-        }
-    };
 
     nameField = new InputFieldMorph(this.currentSprite.name);
     nameField.setWidth(100); // fixed dimensions
@@ -2155,6 +2316,9 @@ IDE_Morph.prototype.createSpriteBar = function () {
     // tab bar
     tabBar.tabTo = function (tabString) {
         var active;
+        if (myself.config.noSprites) {
+            tabString = 'scripts';
+        }
         if (myself.currentTab === tabString) {return; }
         myself.world().hand.destroyTemporaries();
         myself.currentTab = tabString;
@@ -2171,7 +2335,10 @@ IDE_Morph.prototype.createSpriteBar = function () {
         tabColors,
         null, // target
         () => tabBar.tabTo('scripts'),
-        localize('Scripts'), // label
+        [ // label
+            new SymbolMorph('blocks', 10),
+            localize('Scripts')
+        ],
         () => this.currentTab === 'scripts' // query
     );
     tab.padding = 3;
@@ -2199,9 +2366,11 @@ IDE_Morph.prototype.createSpriteBar = function () {
         tabColors,
         null, // target
         () => tabBar.tabTo('costumes'),
-        localize(this.currentSprite instanceof SpriteMorph ?
-            'Costumes' : 'Backgrounds'
-        ),
+        [ // label
+            new SymbolMorph('brush', 10),
+            localize(this.currentSprite instanceof SpriteMorph ? 'Costumes'
+                : 'Backgrounds')
+        ],
         () => this.currentTab === 'costumes' // query
     );
     tab.padding = 3;
@@ -2217,7 +2386,10 @@ IDE_Morph.prototype.createSpriteBar = function () {
         tabColors,
         null, // target
         () => tabBar.tabTo('sounds'),
-        localize('Sounds'), // label
+        [ // label
+            new SymbolMorph('speaker', 10),
+            localize('Sounds')
+        ],
         () => this.currentTab === 'sounds' // query
     );
     tab.padding = 3;
@@ -2276,6 +2448,7 @@ IDE_Morph.prototype.createSpriteEditor = function () {
         this.spriteEditor.isDraggable = false;
         this.spriteEditor.acceptsDrops = false;
         this.spriteEditor.contents.acceptsDrops = true;
+        this.spriteEditor.updateList = () => nop();
 
         scripts.scrollFrame = this.spriteEditor;
         scripts.updateToolbar();
@@ -2365,7 +2538,7 @@ IDE_Morph.prototype.createCorralBar = function () {
     newbutton = new PushButtonMorph(
         this,
         "addNewSprite",
-        new SymbolMorph("turtle", 14)
+        new SymbolMorph("turtlePlus", 14)
     );
     newbutton.corner = 12;
     newbutton.color = colors[0];
@@ -2386,7 +2559,7 @@ IDE_Morph.prototype.createCorralBar = function () {
     paintbutton = new PushButtonMorph(
         this,
         "paintNewSprite",
-        new SymbolMorph("brush", 15)
+        new SymbolMorph("brushPlus", 15)
     );
     paintbutton.corner = 12;
     paintbutton.color = colors[0];
@@ -2410,7 +2583,7 @@ IDE_Morph.prototype.createCorralBar = function () {
         cambutton = new PushButtonMorph(
                 this,
                 "newCamSprite",
-                new SymbolMorph("camera", 15)
+                new SymbolMorph("cameraPlus", 15)
                 );
         cambutton.corner = 12;
         cambutton.color = colors[0];
@@ -2479,6 +2652,56 @@ IDE_Morph.prototype.createCorralBar = function () {
         }
     };
 
+    this.corralBar.userMenu = () => {
+        var menu = new MenuMorph(sprite => {
+                sprite.isHiddenInCorral = !sprite.isHiddenInCorral;
+                this.createCorral(false); // re-create scenes
+                this.fixLayout();
+            }),
+            on = new SymbolMorph(
+                'checkedBox',
+                MorphicPreferences.menuFontSize * 0.75
+            ),
+            off = new SymbolMorph(
+                'rectangle',
+                MorphicPreferences.menuFontSize * 0.75
+            );
+
+        menu.addItem(
+            [
+                this.stage.isHiddenInCorral ? off : on,
+                this.stage.name
+            ],
+            this.stage
+        );
+        if (this.sprites.length() > 1) {
+            menu.addLine();
+        }
+        this.sprites.asArray().forEach(sprite =>
+            menu.addItem(
+                [
+                    sprite.isHiddenInCorral ? off : on,
+                    sprite.name
+                ],
+                sprite
+            )
+        );
+        if (this.scenes.length() > 1) {
+            menu.addLine();
+            menu.addSectionLabel('Scenes');
+            this.scenes.asArray().forEach(scene =>
+                menu.addItem(
+                    [
+                        scene.isHiddenInCorral ? off : on,
+                        scene.name || localize('untitled')
+                    ],
+                    scene
+                )
+            );
+        }
+        return menu;
+    };
+
     this.corralBar.fixLayout = function () {
         function updateDisplayOf(button) {
             if (button && button.right() > trashbutton.left() - padding) {
@@ -2515,6 +2738,9 @@ IDE_Morph.prototype.createCorral = function (keepSceneAlbum) {
     this.corral.stageIcon = new SpriteIconMorph(this.stage);
     this.corral.stageIcon.isDraggable = false;
     this.corral.add(this.corral.stageIcon);
+    if (this.stage.isHiddenInCorral) {
+        this.corral.stageIcon.hide();
+    }
 
     frame = new ScrollFrameMorph(null, null, this.sliderColor);
     frame.acceptsDrops = false;
@@ -2528,7 +2754,7 @@ IDE_Morph.prototype.createCorral = function (keepSceneAlbum) {
     frame.alpha = 0;
 
     this.sprites.asArray().forEach(morph => {
-        if (!morph.isTemporary) {
+        if (!morph.isTemporary && !morph.isHiddenInCorral) {
             frame.contents.add(new SpriteIconMorph(morph));
         }
     });
@@ -2547,7 +2773,11 @@ IDE_Morph.prototype.createCorral = function (keepSceneAlbum) {
         this.stageIcon.setLeft(this.left() + padding);
 
         // scenes
-        if (myself.scenes.length() < 2) {
+        if (
+            myself.tutorial ||
+            myself.scenes.asArray().filter(scn =>
+                !scn.isHiddenInCorral).length < 2
+        ) {
             this.album.hide();
         } else {
             this.stageIcon.setTop(this.top());
@@ -2622,6 +2852,42 @@ IDE_Morph.prototype.createCorral = function (keepSceneAlbum) {
     };
 };
 
+IDE_Morph.prototype.createZoomBar = function () {
+    var shade = new Color(140, 140, 140),
+        inButton, outButton;
+
+
+    this.zoomBar = new AlignmentMorph('row');
+
+    outButton = new PushButtonMorph(
+        this,
+        "zoomOut",
+        new SymbolMorph("magnifierMinus", 28)
+    );
+    outButton.alpha = 0.2;
+    outButton.padding = 0;
+    // outButton.hint = localize('zoom out') + '...';
+    outButton.labelShadowColor = shade;
+    outButton.edge = 0;
+    outButton.fixLayout();
+    this.zoomBar.add(outButton);
+
+    inButton = new PushButtonMorph(
+        this,
+        "zoomIn",
+        new SymbolMorph("magnifierPlus", 28)
+    );
+    inButton.alpha = 0.2;
+    inButton.padding = 0;
+    // inButton.hint = localize('zoom in') + '...';
+    inButton.labelShadowColor = shade;
+    inButton.edge = 0;
+    inButton.fixLayout();
+    this.zoomBar.add(inButton);
+
+    this.zoomBar.fixLayout();
+};
+
 // IDE_Morph layout
 
 IDE_Morph.prototype.fixLayout = function (situation) {
@@ -2631,6 +2897,7 @@ IDE_Morph.prototype.fixLayout = function (situation) {
         cnf = this.config,
         border = cnf.border || 0,
         flag,
+        mz,
         maxPaletteWidth;
 
     // logo
@@ -2711,12 +2978,12 @@ IDE_Morph.prototype.fixLayout = function (situation) {
             flag.setCenter(this.embedPlayButton.center());
             flag.setLeft(flag.left() + flag.size * 0.1); // account for slight asymmetry
         } else if (this.isAppMode) {
-            this.stage.setScale(Math.floor(Math.min(
+            this.stage.setScale(Math.min(
                 (this.width() - padding * 2) / this.stage.dimensions.x,
                 (this.height() - this.controlBar.height() * 2 - padding * 2)
                     / this.stage.dimensions.y
-            ) * 10) / 10);
-            this.stage.setCenter(this.center());
+            ));
+            this.stage.setCenter(this.center().add(new Point(0, padding * 2)));
         } else {
             this.stage.setScale(this.isSmallStage ? this.stageRatio : 1);
             this.stage.setTop(
@@ -2806,6 +3073,19 @@ IDE_Morph.prototype.fixLayout = function (situation) {
             this.corral.fixLayout();
         }
     }
+
+    // zoomBar
+    if (this.zoomBar.isVisible) {
+        this.world().add(this.zoomBar); // bring to front
+        this.zoomBar.setRight(this.right() - MorphicPreferences.scrollBarSize);
+        this.zoomBar.setBottom(this.bottom());
+    }
+
+    // adjust the global zoom if necessary
+    mz = this.maxZoom();
+    if (mz < (ZOOM * 100) && mz >= 100) {
+        this.setZoom(mz);
+    }
 };
 
 // IDE_Morph project properties
@@ -2814,10 +3094,10 @@ IDE_Morph.prototype.getProjectName = function () {
     return this.scenes.at(1).name;
 };
 
-IDE_Morph.prototype.setProjectName = function (string) {
+IDE_Morph.prototype.setProjectName = function (string, noChange) {
     var projectScene = this.scenes.at(1),
         name = this.newSceneName(string, projectScene);
-    if (name !== projectScene.name) {
+    if (name !== projectScene.name && !noChange) {
         projectScene.name = name;
         projectScene.stage.version = Date.now();
         this.recordUnsavedChanges();
@@ -2848,14 +3128,14 @@ IDE_Morph.prototype.setProjectNotes = function (string) {
 
 IDE_Morph.prototype.setExtent = function (point) {
     var cnf = this.config,
-        padding = new Point(430, 110),
         minExt,
         ext,
         maxWidth,
-        minWidth,
         maxHeight,
         minRatio,
-        maxRatio;
+        maxRatio,
+        newRatio,
+        delta;
 
     // determine the minimum dimensions making sense for the current mode
     if (this.isAppMode) {
@@ -2866,13 +3146,7 @@ IDE_Morph.prototype.setExtent = function (point) {
     } else if (cnf.noSprites) {
         minExt = new Point(100, 100);
     } else {
-        if (this.stageRatio > 1) {
-            minExt = padding.add(this.stage.dimensions);
-        } else {
-            minExt = padding.add(
-                this.stage.dimensions.multiplyBy(this.stageRatio)
-            );
-        }
+        minExt = new Point(this.minWidth(), this.minHeight());
     }
     if (this.performerMode) {
         ext = point;
@@ -2885,23 +3159,85 @@ IDE_Morph.prototype.setExtent = function (point) {
         if (!cnf.noSprites) {
             maxWidth = ext.x -
                 (200 + this.spriteBar.tabBar.width() + (this.padding * 2));
-            minWidth = SpriteIconMorph.prototype.thumbSize.x * 3;
-            maxHeight = (ext.y - SpriteIconMorph.prototype.thumbSize.y * 3.5);
-            minRatio = minWidth / this.stage.dimensions.x;
+            maxHeight = ext.y -
+                SpriteIconMorph.prototype.thumbSize.y * 3;
+            minRatio = Math.max(
+                this.minStageWidth() / this.stage.dimensions.x,
+                this.minStageHeight() / this.stage.dimensions.y
+            );
             maxRatio = Math.min(
-                (maxWidth / this.stage.dimensions.x),
-                (maxHeight / this.stage.dimensions.y)
+                maxWidth / this.stage.dimensions.x,
+                maxHeight / this.stage.dimensions.y
             );
-            this.stageRatio = Math.min(
+            newRatio = Math.min(
                 maxRatio,
-                Math.max(minRatio,this.stageRatio)
+                Math.max(minRatio, this.stageRatio)
             );
+            if (
+                ext.gt(this.extent()) &&
+                newRatio < 1 &&
+                this.stage.extent().lt(new Point(maxWidth, maxHeight))
+            ) {
+                delta = ext.divideBy(this.extent());
+                delta = Math.min(delta.x, delta.y);
+                newRatio = Math.min(newRatio * delta, 1);
+            }
+            this.stageRatio = newRatio;
+            this.isSmallStage = (this.stageRatio !== 1);
+            this.controlBar.stageSizeButton.refresh();
         }
     }
 
     // apply
     IDE_Morph.uber.setExtent.call(this, ext);
     this.fixLayout();
+};
+
+IDE_Morph.prototype.minWidth = function () {
+    // answer the minimum horizontal space required to render the full IDE
+    // in edit mode with all panes and UI elements,
+    // constrained by displaying all elements in the control bar
+    var buttons = this.controlBar.children.filter(morph =>
+            morph instanceof PushButtonMorph),
+        minControlBarWidth = this.logo.width() - 60 +
+            buttons.map(each => each.width()).reduce((a, b) => a + b) +
+                this.controlBar.steppingSlider.width(),
+        minTabBarWidth = this.minStageWidth() +
+            this.spriteBar.tabBar.width() +
+            this.logo.width();
+    return Math.max(minControlBarWidth, minTabBarWidth);
+};
+
+IDE_Morph.prototype.minHeight = function () {
+    // answer the minimum vertical space required to render the full IDE
+    // in edit mode with all panes and UI elements,
+    // constrained by displaying the control bar, and whichever requires more
+    // space:
+    // - a minimal stage and the corral with a single row of icons
+    //      - the stage height is constrained by the minimum stage width
+    // - the category buttons including user defined ones, a minimal palette
+    // - the sprite bar (name field and tabs) and a minimal scripts pane
+    var left = this.categories.height() + 100,
+        middle = this.spriteBar.height() + 100,
+        right = this.minStageHeight() +
+            SpriteIconMorph.prototype.thumbSize.y * 3;
+    return this.controlBar.height() + Math.max(left, middle, right);
+};
+
+IDE_Morph.prototype.minStageWidth = function () {
+    // answer the minimum horizontal space to which the stage with its current
+    // dimensions can be reduced without distorting the layout of the IDE in
+    // edit mode, constrained by being able to display a minimal corral with
+    // 2 icons and scroll bars
+    return SpriteIconMorph.prototype.thumbSize.x * 3;
+};
+
+IDE_Morph.prototype.minStageHeight = function () {
+    // answer the minimum vertical space required to display a minimal
+    // renditions of the stage in its current dimensions,
+    // constrained by the stage's dimensions and its minimum width
+    var ratio = this.minStageWidth() / this.stage.dimensions.x;
+    return this.stage.dimensions.y * ratio;
 };
 
 // IDE_Morph rendering
@@ -2936,7 +3272,7 @@ IDE_Morph.prototype.reactToWorldResize = function (rect) {
         this.setExtent(rect.extent());
     }
     if (this.filePicker) {
-        document.body.removeChild(this.filePicker);
+        this.filePicker.remove();
         this.filePicker = null;
         this.isImportingLocalFile = false;
     }
@@ -3017,7 +3353,7 @@ IDE_Morph.prototype.droppedSVG = function (anImage, name) {
         svgObj = new DOMParser().parseFromString(
             atob(svgStrEncoded), "image/svg+xml"
         ).firstElementChild,
-        normalizing = false;
+        normalizing = true; // false; // v11.1: always reconfigure SVGs
 
     name = name.split('.')[0];
 
@@ -3216,6 +3552,30 @@ IDE_Morph.prototype.droppedBinary = function (anArrayBuffer, name) {
     }
 };
 
+// IDE_Morph global zoom gesture events
+
+IDE_Morph.prototype.mouseScroll = function (y) {
+    if (this.world().currentKey === 16 && !this.config.hideSettings) {
+        this.setZoom(ZOOM * 100 - y * 5);
+    }
+};
+
+IDE_Morph.prototype.mouseDoubleClick = function () {
+    if (this.world().currentKey === 16 && !this.config.hideSettings) {
+        this.setZoom(100);
+    }
+};
+
+IDE_Morph.prototype.zoomIn = function () {
+    var interval = 10;
+    this.setZoom(Math.floor(ZOOM * interval) * interval + interval);
+};
+
+IDE_Morph.prototype.zoomOut = function () {
+    var interval = 10;
+    this.setZoom(Math.ceil(ZOOM * interval) * interval - interval);
+};
+
 // IDE_Morph button actions
 
 IDE_Morph.prototype.refreshPalette = function (shouldIgnorePosition) {
@@ -3362,7 +3722,11 @@ IDE_Morph.prototype.isPaused = function () {
 
 IDE_Morph.prototype.stopAllScripts = function () {
     if (this.world().currentKey === 16) { // shiftClicked
-        this.scenes.map(scn => scn.stop(true));
+        this.scenes.map(scn => {
+            if (scn !== this.tutorial?.scene) {
+                scn.stop(true);
+            }
+        });
     } else {
         this.scene.stop();
     }
@@ -3389,7 +3753,7 @@ IDE_Morph.prototype.selectSprite = function (sprite, noEmptyRefresh) {
     this.currentSprite = sprite;
     this.scene.currentSprite = sprite;
     if (!noEmptyRefresh) {
-        this.categories.refreshEmpty();
+        this.refreshEmptyCategories();
     }
     this.createPalette();
     this.createSpriteBar();
@@ -3462,20 +3826,37 @@ IDE_Morph.prototype.brightTheme = function () {
 };
 
 IDE_Morph.prototype.refreshIDE = function () {
-    var projectData;
+    var projectData, onComplete, name, tutorial;
+
+    if (this.scene.createdFromTemplate) {
+        name = this.scene.name;
+        tutorial = !isNil(this.tutorial);
+        this.scene.createdFromTemplate = false;
+        onComplete = () => {
+            this.scene.createdFromTemplate = true;
+            if (name?.length) {
+                this.setProjectName(name, true);
+            } else {
+                this.scenes.at(1).name = '';
+            }
+            if (tutorial) {
+                this.launchProjectTutorial();
+            }
+        };
+    }
 
     this.scene.captureGlobalSettings();
     if (Process.prototype.isCatchingErrors) {
         try {
             projectData = this.serializer.serialize(
-                new Project(this.scenes, this.scene)
+                new Project(this.scenes, this.scene, true)
             );
         } catch (err) {
             this.showMessage('Serialization failed: ' + err);
         }
     } else {
         projectData = this.serializer.serialize(
-            new Project(this.scenes, this.scene)
+            new Project(this.scenes, this.scene, true)
         );
     }
     SpriteMorph.prototype.initBlocks();
@@ -3484,7 +3865,13 @@ IDE_Morph.prototype.refreshIDE = function () {
     if (this.loadNewProject) {
         this.newProject();
     } else {
-        this.openProjectString(projectData);
+        this.openProjectString(
+            projectData,
+            null,
+            null,
+            true,  // keepRoles
+            onComplete // restore name and template origin
+        );
     }
 };
 
@@ -3594,6 +3981,28 @@ IDE_Morph.prototype.applySavedSettings = function () {
     if (solidshadow) {
         window.useBlurredShadows = false;
         this.rerender();
+    }
+};
+
+IDE_Morph.prototype.applySavedMagnification = function () {
+    var magnification = this.getSetting('magnification');
+    if (magnification && magnification !== 1) {
+        this.setZoom(magnification * 100);
+    } else if (this.config.zoom) {
+        this.setZoom(this.config.zoom * 100, true); // noSave
+    }
+};
+
+IDE_Morph.prototype.applySavedStageScale = function () {
+    // experimental, currently unused / commented out
+    var stagescale = this.getSetting('stagescale');
+    if (stagescale && stagescale !== 1) {
+        this.stageRatio = stagescale;
+        if (this.isSmallStage !== (this.stageRatio !== 1)) {
+            this.isSmallStage = (this.stageRatio !== 1);
+            this.controlBar.stageSizeButton.refresh();
+        }
+        this.setExtent(this.world().extent());
     }
 };
 
@@ -4075,7 +4484,9 @@ IDE_Morph.prototype.removeSprite = function (sprite, enableUndelete = true) {
     this.fixLayout();
     this.currentSprite = detect(
         this.stage.children,
-        morph => morph instanceof SpriteMorph && !morph.isTemporary
+        morph => morph instanceof SpriteMorph &&
+            !morph.isTemporary &&
+            !morph.isHiddenInCorral
     ) || this.stage;
 
     this.selectSprite(this.currentSprite);
@@ -4175,8 +4586,7 @@ IDE_Morph.prototype.snapMenu = function () {
     menu.addItem(
         'Reference manual',
         () => {
-            var url = this.resourceURL('help', 'SnapManual.pdf');
-            window.open(url, 'SnapReferenceManual');
+            window.open('https://docs.snap.berkeley.edu/', '_blank');
         }
     );
     menu.addItem(
@@ -4390,7 +4800,6 @@ IDE_Morph.prototype.cloudMenu = function () {
 
 IDE_Morph.prototype.settingsMenu = function () {
     var menu,
-        stage = this.stage,
         world = this.world(),
         pos = this.controlBar.settingsButton.bottomLeft(),
         shiftClicked = (world.currentKey === 16),
@@ -4417,6 +4826,16 @@ IDE_Morph.prototype.settingsMenu = function () {
         }
     }
 
+    function addPreferenceMenu(label, test, submenu) {
+        menu.addMenu(
+            [
+                (test? on : off),
+                localize(label)
+            ],
+            submenu
+        );
+    }
+
     function addSubPreference(label, toggle, test, onHint, offHint, hide) {
         if (!hide || shiftClicked) {
             menu.addItem(
@@ -4432,109 +4851,59 @@ IDE_Morph.prototype.settingsMenu = function () {
     }
 
     menu = new MenuMorph(this);
-    menu.addPair(
+    menu.addMenu(
         [
             new SymbolMorph(
                 'globe',
                 MorphicPreferences.menuFontSize
             ),
-            localize('Language...')
+            localize('Language') + '...'
         ],
-        'languageMenu'
+        this.languageMenu()
     );
-    menu.addItem(
+    menu.addMenu(
         localize('Looks') + '...',
-        'looksMenu'
+        this.looksMenu()
     );
-    menu.addItem(
-        'Zoom blocks...',
-        'userSetBlocksScale'
+    menu.addMenu(
+        localize('Editor') + '...',
+        this.ideSettingsMenu()
     );
-    menu.addItem(
-        'Fade blocks...',
-        'userFadeBlocks'
+    menu.addMenu(
+        localize('Project') + '...',
+        this.projectSettingsMenu()
     );
-    menu.addItem(
-        'Afterglow blocks...',
-        'userSetBlocksAfterglow'
-    );
-    menu.addItem(
-        'Stage size...',
-        'userSetStageSize'
-    );
-    if (shiftClicked) {
-        menu.addItem(
-            'Dragging threshold...',
-            'userSetDragThreshold',
-            'specify the distance the hand has to move\n' +
-                'before it picks up an object',
-            new Color(100, 0, 0)
-        );
-    }
-    menu.addItem(
-        'Microphone resolution...',
-        'microphoneMenu'
+    menu.addMenu(
+        localize('Accessibility') + '...',
+        this.accessibilityMenu()
     );
     menu.addLine();
-    if (shiftClicked) {
-        menu.addItem(
-            'Primitives palette',
-            () => this.stage.restorePrimitives(),
-            'EXPERIMENTAL - switch (back) to\n' +
-                'primitive blocks in the palette',
-            new Color(100, 0, 0)
-        );
-        menu.addItem(
-            'Customize primitives',
-            () => this.stage.customizeBlocks(),
-            'EXPERIMENTAL - overload primitives\n' +
-                'with custom block definitions',
-            new Color(100, 0, 0)
-        );
-        menu.addLine();
-        addPreference(
-            'Blocks all the way',
-            () => {
-                if (SpriteMorph.prototype.isBlocksAllTheWay()) {
-                    this.stage.restorePrimitives();
-                } else {
-                    this.bootstrapCustomizedPrimitives(
-                        this.stage.customizeBlocks()
-                    );
-                }
-            },
-            SpriteMorph.prototype.isBlocksAllTheWay(),
-            'uncheck to disable editing primitives\n' +
-                'in the palette as custom blocks',
-            'check to edit primitives\nin the palette as custom blocks',
-            new Color(100, 0, 0)
-
-        );
-        if (SpriteMorph.prototype.hasCustomizedPrimitives()) {
-            menu.addItem(
-                'Use custom blocks',
-                () => SpriteMorph.prototype.toggleAllCustomizedPrimitives(
-                    this.stage,
-                    false
-                ),
-                'EXPERIMENTAL - use custom blocks\n' +
-                    'in all palette blocks',
-                new Color(100, 0, 0)
-            );
-            menu.addItem(
-                'Use primitives',
-                () => SpriteMorph.prototype.toggleAllCustomizedPrimitives(
-                    this.stage,
-                    true
-                ),
-                'EXPERIMENTAL - use primitives\n' +
-                    'in all palette blocks',
-                new Color(100, 0, 0)
-            );
-            menu.addLine();
-        }
-    }
+    menu.addSectionLabel('Temporary Settings');
     addPreference(
+        'Turbo mode',
+        'toggleFastTracking',
+        this.stage.isFastTracked,
+        'uncheck to run scripts\nat normal speed',
+        'check to prioritize\nscript execution'
+    );
+    if (!this.scene.hideSprites) {
+        addPreference(
+            'Performer mode',
+            () => this.togglePerformerMode(),
+            this.performerMode,
+            'uncheck to go back to regular\nlayout',
+            'check to have the stage use up\nall space and go behind the\n' +
+            'scripting area'
+        );
+    }
+    if (this.performerMode) {
+        menu.addItem(
+            'Performer mode scale...',
+            'userSetPerformerModeScale',
+            'specify the scale of the stage\npixels in performer mode'
+        );
+    }
+        addPreference(
         'JavaScript extensions',
         () => {
             /*
@@ -4549,7 +4918,7 @@ IDE_Morph.prototype.settingsMenu = function () {
             }
             this.flushBlocksCache('operators');
             this.refreshPalette();
-            this.categories.refreshEmpty();
+            this.refreshEmptyCategories();
         },
         Process.prototype.enableJS,
         'uncheck to disable support for\nnative JavaScript functions',
@@ -4565,32 +4934,12 @@ IDE_Morph.prototype.settingsMenu = function () {
                 !SpriteMorph.prototype.showingExtensions;
             this.flushBlocksCache('variables');
             this.refreshPalette();
-            this.categories.refreshEmpty();
+            this.refreshEmptyCategories();
         },
         SpriteMorph.prototype.showingExtensions,
         'uncheck to hide extension\nprimitives in the palette',
         'check to show extension\nprimitives in the palette'
     );
-    /*
-    addPreference(
-        'Add scenes',
-        () => this.isAddingScenes = !this.isAddingScenes,
-        this.isAddingScenes,
-        'uncheck to replace the current project,\nwith a new one',
-        'check to add other projects,\nto this one',
-        true
-    );
-    */
-    if (isRetinaSupported()) {
-        addPreference(
-            'Retina display support',
-            'toggleRetina',
-            isRetinaEnabled(),
-            'uncheck for lower resolution,\nsaves computing resources',
-            'check for higher resolution,\nuses more computing resources',
-            true
-        );
-    }
     addPreference(
         'Input sliders',
         'toggleInputSliders',
@@ -4608,27 +4957,11 @@ IDE_Morph.prototype.settingsMenu = function () {
         );
     }
     addPreference(
-        'Turbo mode',
-        'toggleFastTracking',
-        this.stage.isFastTracked,
-        'uncheck to run scripts\nat normal speed',
-        'check to prioritize\nscript execution'
-    );
-    addPreference(
         'Visible stepping',
         'toggleSingleStepping',
         Process.prototype.enableSingleStepping,
         'uncheck to turn off\nvisible stepping',
         'check to turn on\n visible stepping (slow)',
-        false
-    );
-    addPreference(
-        'Log pen vectors',
-        () => StageMorph.prototype.enablePenLogging =
-            !StageMorph.prototype.enablePenLogging,
-        StageMorph.prototype.enablePenLogging,
-        'uncheck to turn off\nlogging pen vectors',
-        'check to turn on\nlogging pen vectors',
         false
     );
     addPreference(
@@ -4640,15 +4973,111 @@ IDE_Morph.prototype.settingsMenu = function () {
         'check to distinguish upper- and\n lowercase when comparing texts',
         false
     );
-    addPreference(
-        'Ternary Boolean slots',
-        () => BooleanSlotMorph.prototype.isTernary =
-            !BooleanSlotMorph.prototype.isTernary,
-        BooleanSlotMorph.prototype.isTernary,
-        'uncheck to limit\nBoolean slots to true / false',
-        'check to allow\nempty Boolean slots',
-        true
+    menu.addMenu(
+        'Microphone resolution...',
+        this.microphoneMenu()
     );
+    menu.addLine();
+    if (this.scene.role !== 'tutorial') {
+        addPreference(
+            'Template',
+            () => this.scene.role = this.scene.role === 'template' ?
+                null : 'template',
+            this.scene.role === 'template',
+            'uncheck to save this\nscene regularly',
+            'check to turn this scene into an uneditable\ntemplate when saving it'
+        );
+    }
+    if (this.scene.role !== 'template') {
+        addPreference(
+            'Tutorial',
+            () => this.scene.role = this.scene.role === 'tutorial' ?
+                null : 'tutorial',
+            this.scene.role === 'tutorial',
+            'uncheck to treat this\nscene regularly',
+            'check to turn this scene\ninto a tutorial'
+        );
+    }
+    if ((this.scene.role === 'template' || this.scene.template.hide) &&
+        this.scene.role !== 'tutorial'
+    ) {
+        addPreferenceMenu(
+            'Include settings',
+            this.scene.hasEmbeddedTemplateSettings(),
+            this.templateSettingsMenu()
+        );
+    }
+    if (shiftClicked) {
+        menu.addLine();
+    }
+    addPreference(
+        'Blocks all the way',
+        () => {
+            if (SpriteMorph.prototype.isBlocksAllTheWay()) {
+                this.stage.restorePrimitives();
+            } else {
+                this.bootstrapCustomizedPrimitives(
+                    this.stage.customizeBlocks()
+                );
+            }
+        },
+        SpriteMorph.prototype.isBlocksAllTheWay(),
+        'uncheck to disable editing primitives\n' +
+            'in the palette as custom blocks',
+        'check to edit primitives\nin the palette as custom blocks',
+        new Color(100, 0, 0)
+    );
+    if (SpriteMorph.prototype.hasCustomizedPrimitives()) {
+        menu.addItem(
+            'Use custom blocks',
+            () => SpriteMorph.prototype.toggleAllCustomizedPrimitives(
+                this.stage,
+                false
+            ),
+            'EXPERIMENTAL - use custom blocks\n' +
+                'in all palette blocks',
+            new Color(100, 0, 0)
+        );
+        menu.addItem(
+            'Use primitives',
+            () => SpriteMorph.prototype.toggleAllCustomizedPrimitives(
+                this.stage,
+                true
+            ),
+            'EXPERIMENTAL - use primitives\n' +
+                'in all palette blocks',
+            new Color(100, 0, 0)
+        );
+    }
+    if (shiftClicked) {
+        menu.addItem(
+            'Primitives palette',
+            () => this.stage.restorePrimitives(),
+            'EXPERIMENTAL - switch (back) to\n' +
+                'primitive blocks in the palette',
+            new Color(100, 0, 0)
+        );
+        menu.addItem(
+            'Customize primitives',
+            () => this.stage.customizeBlocks(),
+            'EXPERIMENTAL - overload primitives\n' +
+                'with custom block definitions',
+            new Color(100, 0, 0)
+        );
+    }
+    if (shiftClicked) {
+        menu.addLine();
+    }
+    if (isRetinaSupported()) {
+        addPreference(
+            'Retina display support',
+            'toggleRetina',
+            isRetinaEnabled(),
+            'uncheck for lower resolution,\nsaves computing resources',
+            'check for higher resolution,\nuses more computing resources',
+            true
+        );
+    }
     addPreference(
         'Camera support',
         'toggleCameraSupport',
@@ -4676,38 +5105,6 @@ IDE_Morph.prototype.settingsMenu = function () {
         true
     );
     addPreference(
-        'Performer mode',
-        () => this.togglePerformerMode(),
-        this.performerMode,
-        'uncheck to go back to regular\nlayout',
-        'check to have the stage use up\nall space and go behind the\n' +
-        'scripting area'
-    );
-    if (this.performerMode) {
-        menu.addItem(
-            'Performer mode scale...',
-            'userSetPerformerModeScale',
-            'specify the scale of the stage\npixels in performer mode'
-        );
-    }
-    menu.addLine(); // everything visible below is persistent
-    addPreference(
-        'Blurred shadows',
-        'toggleBlurredShadows',
-        useBlurredShadows,
-        'uncheck to use solid drop\nshadows and highlights',
-        'check to use blurred drop\nshadows and highlights',
-        true
-    );
-    addPreference(
-        'Zebra coloring',
-        'toggleZebraColoring',
-        BlockMorph.prototype.zebraContrast,
-        'uncheck to disable alternating\ncolors for nested block',
-        'check to enable alternating\ncolors for nested blocks',
-        true
-    );
-    addPreference(
         'Dynamic input labels',
         'toggleDynamicInputLabels',
         SyntaxElementMorph.prototype.dynamicInputLabels,
@@ -4722,34 +5119,6 @@ IDE_Morph.prototype.settingsMenu = function () {
         'uncheck to allow dropped\nreporters to kick out others',
         'settings menu prefer empty slots hint',
         true
-    );
-    addPreference(
-        'Long form input dialog',
-        'toggleLongFormInputDialog',
-        InputSlotDialogMorph.prototype.isLaunchingExpanded,
-        'uncheck to use the input\ndialog in short form',
-        'check to always show slot\ntypes in the input dialog'
-    );
-    addPreference(
-        'Plain prototype labels',
-        'togglePlainPrototypeLabels',
-        BlockLabelPlaceHolderMorph.prototype.plainLabel,
-        'uncheck to always show (+) symbols\nin block prototype labels',
-        'check to hide (+) symbols\nin block prototype labels'
-    );
-    addPreference(
-        'Clicking sound',
-        () => {
-            BlockMorph.prototype.toggleSnapSound();
-            if (BlockMorph.prototype.snapSound) {
-                this.saveSetting('click', true);
-            } else {
-                this.removeSetting('click');
-            }
-        },
-        BlockMorph.prototype.snapSound,
-        'uncheck to turn\nblock clicking\nsound off',
-        'check to turn\nblock clicking\nsound on'
     );
     addPreference(
         'Animations',
@@ -4773,31 +5142,6 @@ IDE_Morph.prototype.settingsMenu = function () {
     );
     */
     addPreference(
-        'Rasterize SVGs',
-        () => MorphicPreferences.rasterizeSVGs =
-            !MorphicPreferences.rasterizeSVGs,
-        MorphicPreferences.rasterizeSVGs,
-        'uncheck for smooth\nscaling of vector costumes',
-        'check to rasterize\nSVGs on import',
-        true
-    );
-    addPreference(
-        'Nested auto-wrapping',
-        () => {
-            ScriptsMorph.prototype.enableNestedAutoWrapping =
-                !ScriptsMorph.prototype.enableNestedAutoWrapping;
-            if (ScriptsMorph.prototype.enableNestedAutoWrapping) {
-                this.removeSetting('autowrapping');
-            } else {
-                this.saveSetting('autowrapping', false);
-            }
-        },
-        ScriptsMorph.prototype.enableNestedAutoWrapping,
-        'uncheck to confine auto-wrapping\nto top-level block stacks',
-        'check to enable auto-wrapping\ninside nested block stacks',
-        true
-    );
-    addPreference(
         'Sprite Nesting',
         () => SpriteMorph.prototype.enableNesting =
             !SpriteMorph.prototype.enableNesting,
@@ -4813,7 +5157,7 @@ IDE_Morph.prototype.settingsMenu = function () {
                 !SpriteMorph.prototype.enableFirstClass;
             this.flushBlocksCache('sensing');
             this.refreshPalette();
-            this.categories.refreshEmpty();
+            this.refreshEmptyCategories();
         },
         SpriteMorph.prototype.enableFirstClass,
         'uncheck to disable support\nfor first-class sprites',
@@ -4821,56 +5165,23 @@ IDE_Morph.prototype.settingsMenu = function () {
         true
     );
     addPreference(
-        'Keyboard Editing',
-        () => {
-            ScriptsMorph.prototype.enableKeyboard =
-                !ScriptsMorph.prototype.enableKeyboard;
-            this.currentSprite.scripts.updateToolbar();
-            if (ScriptsMorph.prototype.enableKeyboard) {
-                this.removeSetting('keyboard');
-            } else {
-                this.saveSetting('keyboard', false);
-            }
-        },
-        ScriptsMorph.prototype.enableKeyboard,
-        'uncheck to disable\nkeyboard editing support',
-        'check to enable\nkeyboard editing support',
+        'Enable command drops in all rings',
+        () => RingReporterSlotMorph.prototype.enableCommandDrops =
+            !RingReporterSlotMorph.prototype.enableCommandDrops,
+        RingReporterSlotMorph.prototype.enableCommandDrops,
+        'uncheck to disable\ndropping commands in reporter rings',
+        'check to enable\ndropping commands in all rings',
         true
     );
     addPreference(
-        'Table support',
-        () => {
-            List.prototype.enableTables =
-                !List.prototype.enableTables;
-            if (List.prototype.enableTables) {
-                this.removeSetting('tables');
-            } else {
-                this.saveSetting('tables', false);
-            }
-        },
-        List.prototype.enableTables,
-        'uncheck to disable\nmulti-column list views',
-        'check for multi-column\nlist view support',
+        'Rasterize SVGs',
+        () => MorphicPreferences.rasterizeSVGs =
+            !MorphicPreferences.rasterizeSVGs,
+        MorphicPreferences.rasterizeSVGs,
+        'uncheck for smooth\nscaling of vector costumes',
+        'check to rasterize\nSVGs on import',
         true
     );
-    if (List.prototype.enableTables) {
-        addPreference(
-            'Table lines',
-            () => {
-                TableMorph.prototype.highContrast =
-                    !TableMorph.prototype.highContrast;
-                if (TableMorph.prototype.highContrast) {
-                    this.saveSetting('tableLines', true);
-                } else {
-                    this.removeSetting('tableLines');
-                }
-            },
-            TableMorph.prototype.highContrast,
-            'uncheck for less contrast\nmulti-column list views',
-            'check for higher contrast\ntable views',
-            true
-        );
-    }
     addPreference(
         'Live coding support',
         () => Process.prototype.enableLiveCoding =
@@ -4887,90 +5198,13 @@ IDE_Morph.prototype.settingsMenu = function () {
                 !Process.prototype.enableCompiling;
             this.flushBlocksCache('operators');
             this.refreshPalette();
-            this.categories.refreshEmpty();
+            this.refreshEmptyCategories();
         },
         Process.prototype.enableCompiling,
         'EXPERIMENTAL! uncheck to disable live\nsupport for compiling',
         'EXPERIMENTAL! check to enable\nsupport for compiling',
         true
     );
-    menu.addLine(); // everything below this line is stored in the project
-    addPreference(
-        'Thread safe scripts',
-        () => stage.isThreadSafe = !stage.isThreadSafe,
-        this.stage.isThreadSafe,
-        'uncheck to allow\nscript reentrance',
-        'check to disallow\nscript reentrance'
-    );
-    addPreference(
-        'Flat line ends',
-        () => SpriteMorph.prototype.useFlatLineEnds =
-            !SpriteMorph.prototype.useFlatLineEnds,
-        SpriteMorph.prototype.useFlatLineEnds,
-        'uncheck for round ends of lines',
-        'check for flat ends of lines'
-    );
-    addPreference(
-        'Codification support',
-        () => {
-            StageMorph.prototype.enableCodeMapping =
-                !StageMorph.prototype.enableCodeMapping;
-            this.flushBlocksCache('variables');
-            this.refreshPalette();
-            this.categories.refreshEmpty();
-        },
-        StageMorph.prototype.enableCodeMapping,
-        'uncheck to disable\nblock to text mapping features',
-        'check for block\nto text mapping features',
-        false
-    );
-    addPreference(
-        'Inheritance support',
-        () => {
-            StageMorph.prototype.enableInheritance =
-                !StageMorph.prototype.enableInheritance;
-            this.flushBlocksCache('variables');
-            this.refreshPalette();
-            this.categories.refreshEmpty();
-        },
-        StageMorph.prototype.enableInheritance,
-        'uncheck to disable\nsprite inheritance features',
-        'check for sprite\ninheritance features',
-        true
-    );
-    addPreference(
-        'Hyper blocks support',
-        () => Process.prototype.enableHyperOps =
-            !Process.prototype.enableHyperOps,
-        Process.prototype.enableHyperOps,
-        'uncheck to disable\nusing operators on lists and tables',
-        'check to enable\nusing operators on lists and tables',
-        true
-    );
-    addPreference(
-        'Single palette',
-        () => this.toggleUnifiedPalette(),
-        this.scene.unifiedPalette,
-        'uncheck to show only the selected category\'s blocks',
-        'check to show all blocks in a single palette',
-        false
-    );
-    if (this.scene.unifiedPalette) {
-        addSubPreference(
-            'Show categories',
-            () => this.toggleCategoryNames(),
-            this.scene.showCategories,
-            'uncheck to hide\ncategory names\nin the palette',
-            'check to show\ncategory names\nin the palette'
-        );
-        addSubPreference(
-            'Show buttons',
-            () => this.togglePaletteButtons(),
-            this.scene.showPaletteButtons,
-            'uncheck to hide buttons\nin the palette',
-            'check to show buttons\nin the palette'
-        );
-    }
     addPreference(
         'Wrap list indices',
         () => {
@@ -4981,56 +5215,6 @@ IDE_Morph.prototype.settingsMenu = function () {
         'uncheck to disable\nwrapping list indices',
         'check for wrapping\nlist indices',
         true
-    );
-    addPreference(
-        'Persist linked sublist IDs',
-        () => StageMorph.prototype.enableSublistIDs =
-            !StageMorph.prototype.enableSublistIDs,
-        StageMorph.prototype.enableSublistIDs,
-        'uncheck to disable\nsaving linked sublist identities',
-        'check to enable\nsaving linked sublist identities',
-        true
-    );
-    addPreference(
-        'Enable command drops in all rings',
-        () => RingReporterSlotMorph.prototype.enableCommandDrops =
-            !RingReporterSlotMorph.prototype.enableCommandDrops,
-        RingReporterSlotMorph.prototype.enableCommandDrops,
-        'uncheck to disable\ndropping commands in reporter rings',
-        'check to enable\ndropping commands in all rings',
-        true
-    );
-
-    addPreference(
-        'HSL pen color model',
-        () => {
-            SpriteMorph.prototype.penColorModel =
-                SpriteMorph.prototype.penColorModel === 'hsl' ? 'hsv' : 'hsl';
-            this.refreshIDE();
-        },
-        SpriteMorph.prototype.penColorModel === 'hsl',
-        'uncheck to switch pen colors\nand graphic effects to HSV',
-        'check to switch pen colors\nand graphic effects to HSL',
-        false
-    );
-
-    addPreference(
-        'Disable click-to-run',
-        () => ThreadManager.prototype.disableClickToRun =
-            !ThreadManager.prototype.disableClickToRun,
-        ThreadManager.prototype.disableClickToRun,
-        'uncheck to enable\ndirectly running blocks\nby clicking on them',
-        'check to disable\ndirectly running blocks\nby clicking on them',
-        false
-    );
-    addPreference(
-        'Disable dragging data',
-        () => SpriteMorph.prototype.disableDraggingData =
-            !SpriteMorph.prototype.disableDraggingData,
-        SpriteMorph.prototype.disableDraggingData,
-        'uncheck to drag media\nand blocks out of\nwatchers and balloons',
-        'disable dragging media\nand blocks out of\nwatchers and balloons',
-        false
     );
     menu.popup(world, pos);
 };
@@ -5046,33 +5230,41 @@ IDE_Morph.prototype.projectMenu = function () {
         graphicsName = this.currentSprite instanceof SpriteMorph ?
                 'Costumes' : 'Backgrounds',
         shiftClicked = (world.currentKey === 16),
-        backup = this.availableBackup(shiftClicked);
+        backup = this.availableBackup(shiftClicked),
+        scns, help, work;
 
     menu = new MenuMorph(this);
     menu.addItem('Notes...', 'editNotes');
     menu.addLine();
     if (!this.config.noProjectItems) {
-        menu.addPair('New', 'createNewProject', '^N');
-        menu.addPair('Open...', 'openProjectsBrowser', '^O');
-        menu.addPair('Save', "save", '^S');
-        menu.addItem('Save As...', 'saveProjectsBrowser');
-        if (backup) {
-            menu.addItem(
-                'Restore unsaved project',
-                'restore',
-                backup,
-                shiftClicked ? new Color(100, 0, 0) : null
-            );
-            if (shiftClicked) {
+        // Setting noProjectItems removes a bunch of things from the project
+        // menu. This flag enables a more selective disabling of just the menu
+        // items that deal with the Snap! storage system. This is useful for
+        // embedding Snap! in a site that manages saving and loading the
+        // project.xml itself.
+        if (!this.config.noStorageItems) {
+            menu.addPair('New', 'createNewProject', '^N');
+            menu.addPair('Open...', 'openProjectsBrowser', '^O');
+            menu.addPair('Save', "save", '^S');
+            menu.addItem('Save As...', 'saveProjectsBrowser');
+            if (backup) {
                 menu.addItem(
-                    'Clear backup',
-                    'clearBackup',
+                    'Restore unsaved project',
+                    'restore',
                     backup,
-                    new Color(100, 0, 0)
+                    shiftClicked ? new Color(100, 0, 0) : null
                 );
+                if (shiftClicked) {
+                    menu.addItem(
+                        'Clear backup',
+                        'clearBackup',
+                        backup,
+                        new Color(100, 0, 0)
+                    );
+                }
             }
+            menu.addLine();
         }
-        menu.addLine();
         menu.addItem(
             'Import...',
             'importLocalFile',
@@ -5199,6 +5391,24 @@ IDE_Morph.prototype.projectMenu = function () {
                     this.currentSprite
                 ).popUp(world)
         );
+        if (this.scene.template.version) {
+            menu.addItem(
+                'Restore palette',
+                () => this.stage.restoreHiddenGlobalBlocks(
+                    this.scene.template.hide,
+                    this.scene.template.version
+                ),
+                '"' + this.scene.template.name + '"'
+            );
+            if (shiftClicked) {
+                menu.addItem(
+                    'Remove template',
+                    () => this.scene.refreshTemplate(),
+                    '"' + this.scene.template.name + '"',
+                    new Color(100, 0, 0)
+                );
+            }
+        }
         menu.addItem(
             'New category...',
             () => this.createNewCategory()
@@ -5214,16 +5424,27 @@ IDE_Morph.prototype.projectMenu = function () {
             menu.addItem(
                 'Generate puzzle',
                 'generatePuzzle',
-                'generate a Parson\'s Puzzle\n' +
+                'generate a Parsons Puzzle\n' +
                     'from the current sprite'
             );
         }
         menu.addLine();
         if (this.scenes.length() > 1) {
+            if (!this.tutorial) {
+                scns = this.scenes.itemsArray();
+                help = scns.find(any => any.role === 'tutorial');
+                work = scns.find(any => any.role !== 'tutorial');
+                if (help && work) {
+                    menu.addItem('Launch tutorial...', 'launchProjectTutorial');
+                }
+            }
             menu.addItem('Scenes...', 'scenesMenu');
         }
         menu.addPair('New scene', 'createNewScene');
         menu.addPair('Add scene...', 'addScene');
+        if (this.tutorial) {
+            menu.addPair('Exit tutorial', 'escapeTutorial');
+        }
         menu.addLine();
     }
     menu.addItem(
@@ -5365,7 +5586,7 @@ IDE_Morph.prototype.importLocalFile = function () {
         world = this.world();
 
     if (this.filePicker) {
-        document.body.removeChild(this.filePicker);
+        this.filePicker.remove();
         this.filePicker = null;
     }
     inp.type = 'file';
@@ -5382,7 +5603,7 @@ IDE_Morph.prototype.importLocalFile = function () {
     inp.addEventListener(
         "change",
         () => {
-            document.body.removeChild(inp);
+            inp.remove();
             this.filePicker = null;
             if (addingScenes) {
                 myself.isAddingNextScene = true;
@@ -5416,12 +5637,20 @@ IDE_Morph.prototype.popupMediaImportDialog = function (folderName, items) {
     // the actual dialog
     var dialog = new DialogBoxMorph().withKey('import' + folderName),
         frame = new ScrollFrameMorph(),
+        categoryBar = new Morph(),
         selectedIcon = null,
         turtle = new SymbolMorph('turtle', 60),
         myself = this,
         world = this.world(),
+        categories = Array.from(new Set(items.map(each =>
+            each.category).filter(each => isString(each)))).sort((a, b) =>
+                localize(a) > localize(b) ? 1 : -1),
+        hasCategories = categories.length > 0,
+        selectedCategory,
         handle;
-
+    if (hasCategories) {
+        categories.unshift('All');
+    }
     frame.acceptsDrops = false;
     frame.contents.acceptsDrops = false;
     frame.color = myself.groupColor;
@@ -5431,6 +5660,7 @@ IDE_Morph.prototype.popupMediaImportDialog = function (folderName, items) {
     dialog.addBody(frame);
     dialog.addButton('ok', 'Import');
     dialog.addButton('cancel', 'Cancel');
+    frame.addContents(categoryBar);
 
     dialog.ok = function () {
         if (selectedIcon) {
@@ -5453,6 +5683,18 @@ IDE_Morph.prototype.popupMediaImportDialog = function (folderName, items) {
         }
     };
 
+    categories.forEach(category => {
+        let button = new ToggleButtonMorph(
+            null, // colors
+            null, // target
+            () => selectCategory(category), // action
+            category, // label
+            () => selectedCategory === category // query
+        );
+
+        categoryBar.add(button);
+    });
+
     dialog.fixLayout = function () {
         var th = fontHeight(this.titleFontSize) + this.titlePadding * 2,
             x = 0,
@@ -5469,8 +5711,30 @@ IDE_Morph.prototype.popupMediaImportDialog = function (folderName, items) {
         ));
         fp = this.body.position();
         fw = this.body.width();
+
+        let bx = 0;
+        let by = 3;
+        const spacing = 4;
+
+        categoryBar.children.forEach(function (button) {
+            if (bx + button.width() > fw) {
+                bx = 0;
+                by += button.height() + spacing;
+            }
+            button.setPosition(fp.add(new Point(bx, by)));
+            bx += button.width() + spacing;
+        });
+        if (hasCategories) {
+            by += categoryBar.children[0].height();
+            by += spacing;
+        }
+        categoryBar.setExtent(new Point(fw, by));
+        categoryBar.color = dialog.color;
+        y = by;
+
         frame.contents.children.forEach(function (icon) {
-              icon.setPosition(fp.add(new Point(x, y)));
+            if (icon === categoryBar) { return; }
+            icon.setPosition(fp.add(new Point(x, y)));
             x += icon.width();
             if (x + icon.width() > fw) {
                 x = 0;
@@ -5488,66 +5752,90 @@ IDE_Morph.prototype.popupMediaImportDialog = function (folderName, items) {
         this.addShadow();
     };
 
-    items.forEach(item => {
-        // Caution: creating very many thumbnails can take a long time!
-        var url = this.resourceURL(folderName, item.fileName),
-            img = new Image(),
-            suffix = url.slice(url.lastIndexOf('.') + 1).toLowerCase(),
-            isSVG = suffix === 'svg' && !MorphicPreferences.rasterizeSVGs,
-            isSound = contains(['wav', 'mp3'], suffix),
-            icon;
-
-        if (isSound) {
-            icon = new SoundIconMorph(new Sound(new Audio(), item.name));
+    function selectCategory (name) {
+        var filteredItems;
+        selectedCategory = name;
+        if (name === 'All') {
+            filteredItems = items;
         } else {
-            icon = new CostumeIconMorph(
-                new Costume(turtle.getImage(), item.name)
-            );
+            filteredItems = [... new Set(items.filter(item =>
+                item.category === name))];
         }
-        icon.isDraggable = false;
-        icon.userMenu = nop;
-        icon.action = function () {
-            if (selectedIcon === icon) {return; }
-            var prevSelected = selectedIcon;
-            selectedIcon = icon;
-            if (prevSelected) {prevSelected.refresh(); }
-        };
-        icon.doubleClickAction = dialog.ok;
-        icon.query = function () {
-            return icon === selectedIcon;
-        };
-        frame.addContents(icon);
-        if (isSound) {
-            icon.object.audio.onloadeddata = function () {
-                icon.createThumbnail();
-                icon.fixLayout();
-                icon.refresh();
-            };
+        categoryBar.children.forEach(button => button.refresh());
+        renderItems(filteredItems);
+    }
 
-            icon.object.audio.src = url;
-            icon.object.audio.load();
-        } else if (isSVG) {
-            img.onload = function () {
-                icon.object = new SVG_Costume(img, item.name);
-                icon.refresh();
+    function renderItems (items) {
+        frame.contents.children
+            .filter(child => child !== categoryBar)
+            .forEach(child => child.destroy());
+        items.forEach(item => {
+            // Caution: creating very many thumbnails can take a long time!
+            var url = myself.resourceURL(folderName, item.fileName),
+                img = new Image(),
+                suffix = url.slice(url.lastIndexOf('.') + 1).toLowerCase(),
+                isSVG = suffix === 'svg' && !MorphicPreferences.rasterizeSVGs,
+                isSound = contains(['wav', 'mp3'], suffix),
+                icon;
+
+            if (isSound) {
+                icon = new SoundIconMorph(new Sound(new Audio(), item.name));
+            } else {
+                icon = new CostumeIconMorph(
+                    new Costume(turtle.getImage(), item.name)
+                );
+            }
+            icon.isDraggable = false;
+            icon.userMenu = nop;
+            icon.action = function () {
+                if (selectedIcon === icon) {return; }
+                var prevSelected = selectedIcon;
+                selectedIcon = icon;
+                if (prevSelected) {prevSelected.refresh(); }
             };
-            this.getURL(
-                url,
-                txt => img.src = 'data:image/svg+xml;base64,' +
-                    window.btoa(txt)
-            );
-        } else {
-            img.onload = function () {
-                var canvas = newCanvas(new Point(img.width, img.height), true);
-                canvas.getContext('2d').drawImage(img, 0, 0);
-                icon.object = new Costume(canvas, item.name);
-                icon.refresh();
+            icon.doubleClickAction = dialog.ok;
+            icon.query = function () {
+                return icon === selectedIcon;
             };
-            img.src = url;
-        }
-    });
+            frame.addContents(icon);
+            if (isSound) {
+                icon.object.audio.onloadeddata = function () {
+                    icon.createThumbnail();
+                    icon.fixLayout();
+                    icon.refresh();
+                };
+
+                icon.object.audio.src = url;
+                icon.object.audio.load();
+            } else if (isSVG) {
+                img.onload = function () {
+                    icon.object = new SVG_Costume(img, item.name);
+                    icon.createThumbnail();
+                    icon.refresh();
+                };
+                myself.getURL(
+                    url,
+                    txt => img.src = 'data:image/svg+xml;base64,' +
+                        window.btoa(txt)
+                );
+            } else {
+                img.onload = function () {
+                    var canvas = newCanvas(
+                        new Point(img.width, img.height), true);
+                    canvas.getContext('2d').drawImage(img, 0, 0);
+                    icon.object = new Costume(canvas, item.name);
+                    icon.createThumbnail();
+                    icon.refresh();
+                };
+                img.src = url;
+            }
+        });
+        dialog.fixLayout();
+    }
+
+    selectCategory('All');
     dialog.popUp(world);
-    dialog.setExtent(new Point(400, 300));
+    dialog.setExtent(new Point(480, 300));
     dialog.setCenter(world.center());
 
     handle = new HandleMorph(
@@ -5601,8 +5889,10 @@ IDE_Morph.prototype.undelete = function (aSprite, pos) {
             aSprite.fixLayout();
             aSprite.rerender();
             this.sprites.add(aSprite);
-            this.corral.addSprite(aSprite);
-            this.selectSprite(aSprite);
+            if (!aSprite.isHiddenInCorral) {
+                this.corral.addSprite(aSprite);
+                this.selectSprite(aSprite);
+            }
             this.scene.updateTrash();
         }
     );
@@ -5615,8 +5905,8 @@ IDE_Morph.prototype.aboutSnap = function () {
         module, btn1, btn2, btn3, btn4, licenseBtn, translatorsBtn,
         world = this.world();
 
-    aboutTxt = 'O PatruLINO é Baseando no ' +'Snap! ' + SnapVersion + '\nBuild Your Own Blocks\n\n'
-        + 'Copyright \u24B8 2008-2025 Jens M\u00F6nig and '
+    aboutTxt = 'Snap! ' + SnapVersion + '\nBuild Your Own Blocks\n\n'
+        + 'Copyright \u24B8 2008-2026 Jens M\u00F6nig and '
         + 'Brian Harvey\n'
         + 'jens@moenig.org, bh@cs.berkeley.edu\n\n'
         + '        Snap! is developed by the University of California, '
@@ -5682,12 +5972,16 @@ IDE_Morph.prototype.aboutSnap = function () {
         + '\nAchal Dave: Web Audio'
         + '\nJoe Otto: Morphic Testing and Debugging'
         + '\n\n'
-        + 'Jahrd, Derec, Jamet, Sarron, Aleassa, and Lirin costumes'
-        + '\nare watercolor paintings by Meghan Taylor and represent'
-        + '\n characters from her webcomic Prophecy of the Circle,'
-        + '\nlicensed to us only for use in Snap! projects.'
-        + '\nMeghan also painted the Tad costumes,'
-        + '\nbut that character is in the public domain.';
+        + 'Ketrina Thompson https://ketrinadrawsalot.com '
+        + 'created every costume'
+        + '\nexcept the ones inherited from Scratch, Alonzo, and the following:'
+        + '\n\n'
+        + 'Jahrd, Derec, Jamet, Sarron, Aleassa, and Lirin costumes '
+        + 'are watercolor\n paintings by Meghan Taylor and represent '
+        + 'characters from her webcomic\nProphecy of the Circle, '
+        + 'licensed to us only for use in Snap! projects. '
+        + '\nMeghan also painted the Tad costumes, '
+        + 'which are in the public domain.';
 
     for (module in modules) {
         if (Object.prototype.hasOwnProperty.call(modules, module)) {
@@ -5719,6 +6013,7 @@ IDE_Morph.prototype.aboutSnap = function () {
             ),
             scroller,
             maxHeight = world.height() - dlg.titleFontSize * 10;
+        tm.enableLinks = true; // let the user click on URLs to open in new tab
         if (tm.height() > maxHeight) {
             scroller = new ScrollFrameMorph();
             scroller.acceptsDrops = false;
@@ -5924,10 +6219,91 @@ IDE_Morph.prototype.addPaletteCategory = function (name, color) {
     if (name === '') {return; }
     SpriteMorph.prototype.customCategories.set(name, color);
     this.createCategories();
-    this.categories.refreshEmpty();
+    this.refreshEmptyCategories();
     this.createPaletteHandle();
     this.categories.fixLayout();
     this.fixLayout();
+};
+
+IDE_Morph.prototype.changeUserCategory = function (pos) {
+    var menu = new MenuMorph(
+        this.changeCustomCategory,
+        null,
+        this
+    );
+
+    // sort alphabetically
+    Array.from(
+        SpriteMorph.prototype.customCategories.keys()
+    ).sort().forEach(name =>
+        menu.addItem(
+            name,
+            name,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            true // verbatim - don't translate
+        )
+    );
+    if (pos) {
+        menu.popup(this.world(), pos);
+    } else {
+        menu.popUpAtHand(this.world());
+    }
+};
+
+IDE_Morph.prototype.changeCustomCategory = function (name) {
+    new DialogBoxMorph(
+        this,
+        cat => this.changePaletteCategory(cat.old, cat.name, cat.color),
+        this
+    ).promptCategory(
+        "Change Category",
+        name,
+        SpriteMorph.prototype.customCategories.get(name),
+        this.world(),
+        null, // pic
+        'Blocks category name:' // msg
+    );
+};
+
+IDE_Morph.prototype.changePaletteCategory = function (old, name, color) {
+    SpriteMorph.prototype.customCategories.set(name, color);
+    this.stage.globalBlocks.forEach(def =>{
+        if (def.category === old) {
+            def.category = name;
+            this.currentSprite.allBlockInstances(def).reverse().forEach(
+                block => block.refresh()
+            );
+        }
+    });
+    this.sprites.asArray().concat(this.stage).forEach(obj => {
+        obj.customBlocks.forEach(def => {
+            if (def.category === old) {
+                def.category = name;
+                obj.allDependentInvocationsOf(
+                    def.blockSpec()
+                ).reverse().forEach(
+                    block => block.refresh(def)
+                );
+            }
+        });
+    });
+    if (old === name) {
+        this.createCategories();
+        this.createPaletteHandle();
+        this.categories.fixLayout();
+        this.flushPaletteCache();
+        this.refreshPalette(true);
+        this.refreshEmptyCategories();
+        this.fixLayout();
+        this.recordUnsavedChanges();
+    } else {
+        this.deletePaletteCategory(old);
+    }
 };
 
 IDE_Morph.prototype.deleteUserCategory = function (pos) {
@@ -5987,7 +6363,7 @@ IDE_Morph.prototype.deletePaletteCategory = function (name) {
     this.categories.fixLayout();
     this.flushPaletteCache();
     this.refreshPalette(true);
-    this.categories.refreshEmpty();
+    this.refreshEmptyCategories();
     this.fixLayout();
     this.recordUnsavedChanges();
 };
@@ -6206,7 +6582,7 @@ IDE_Morph.prototype.generatePuzzle = function () {
     // refresh
     this.flushBlocksCache();
     this.refreshPalette();
-    this.categories.refreshEmpty();
+    this.refreshEmptyCategories();
 
     // generate a new puzzle sprite by duplicating the current one
     this.duplicateSprite(current);
@@ -6225,13 +6601,22 @@ IDE_Morph.prototype.generatePuzzle = function () {
         m instanceof BlockMorph
     ).forEach(b => b.destroy());
 
-    // store the solution inside the puzzlem
+    // store the solution inside the puzzle
     // and remove the solution from the stage
     puzzle.solution = current;
     this.removeSprite(current, false); // disable undelete
 
     // refresh
     this.selectSprite(puzzle);
+
+    // turn the project into a template
+    this.scene.role = 'template';
+
+    // hide empty categories
+    this.scene.hideEmptyCategories = true;
+    this.createCategories();
+    this.createPaletteHandle();
+    this.fixLayout();
 };
 
 IDE_Morph.prototype.addToPuzzle = function () {
@@ -6275,7 +6660,7 @@ IDE_Morph.prototype.addToPuzzle = function () {
     // refresh
     this.flushBlocksCache();
     this.refreshPalette();
-    this.categories.refreshEmpty();
+    this.refreshEmptyCategories();
 
     // generate a new puzzle sprite by duplicating the current one
     this.duplicateSprite(current);
@@ -6634,10 +7019,16 @@ IDE_Morph.prototype.exportProjectSummary = function (useDropShadows) {
     );
 };
 
-IDE_Morph.prototype.openProjectString = function (str, callback, noPrims) {
+IDE_Morph.prototype.openProjectString = function (
+    str,
+    callback,
+    noPrims,
+    keepRoles,
+    onDone = nop
+) {
     var msg;
     if (this.bulkDropInProgress || this.isAddingScenes) {
-        this.rawOpenProjectString(str, noPrims);
+        this.rawOpenProjectString(str, noPrims, keepRoles);
         if (callback) {callback(); }
         return;
     }
@@ -6647,27 +7038,28 @@ IDE_Morph.prototype.openProjectString = function (str, callback, noPrims) {
     this.nextSteps([
         () => msg = this.showMessage('Opening project...'),
         () => {
-            this.rawOpenProjectString(str, noPrims);
+            this.rawOpenProjectString(str, noPrims, keepRoles);
             msg.destroy();
             if (callback) {callback(); }
-        }
+        },
+        onDone
     ]);
 };
 
-IDE_Morph.prototype.rawOpenProjectString = function (str, noPrims) {
+IDE_Morph.prototype.rawOpenProjectString = function (str, noPrims, keepRoles) {
     this.toggleAppMode(false);
     this.spriteBar.tabBar.tabTo('scripts');
     if (Process.prototype.isCatchingErrors) {
         try {
             this.openProject(
-                this.serializer.load(str, this, noPrims)
+                this.serializer.load(str, this, noPrims, keepRoles)
             );
         } catch (err) {
             this.showMessage('Load failed: ' + err);
         }
     } else {
         this.openProject(
-            this.serializer.load(str, this, noPrims)
+            this.serializer.load(str, this, noPrims, keepRoles)
         );
     }
     this.autoLoadExtensions();
@@ -6782,7 +7174,7 @@ IDE_Morph.prototype.rawOpenBlocksString = function (str, name, silently) {
         ).popUp();
     }
     this.createCategories();
-    this.categories.refreshEmpty();
+    this.refreshEmptyCategories();
     this.createPaletteHandle();
     this.categories.fixLayout();
     this.fixLayout();
@@ -6838,7 +7230,7 @@ IDE_Morph.prototype.deserializeSpritesString = function (str) {
         this.flushPaletteCache();
         this.refreshPalette();
         this.createCategories();
-        this.categories.refreshEmpty();
+        this.refreshEmptyCategories();
         this.createPaletteHandle();
         this.categories.fixLayout();
         this.fixLayout();
@@ -6932,7 +7324,7 @@ IDE_Morph.prototype.deserializeScriptString = function (str) {
         this.flushPaletteCache();
         this.refreshPalette();
         this.createCategories();
-        this.categories.refreshEmpty();
+        this.refreshEmptyCategories();
         this.createPaletteHandle();
         this.categories.fixLayout();
         this.fixLayout();
@@ -7045,18 +7437,32 @@ IDE_Morph.prototype.openProjectName = function (name) {
 };
 
 IDE_Morph.prototype.openProject = function (project, purgeCustomizedPrims) {
-    var scn = project.currentScene || project.scenes.at(1);
+    var scn = project.currentScene || project.scenes.at(1),
+        tutorial;
     if (this.isAddingScenes) {
         project.scenes.itemsArray().forEach(scene => {
             scene.name = this.newSceneName(scene.name, scene);
             this.scenes.add(scene);
         });
     } else {
+        this.escapeTutorial();
         this.scenes = project.scenes;
     }
     this.performerMode = false;
     if (purgeCustomizedPrims) {
         scn.blocks = SpriteMorph.prototype.primitiveBlocks();
+    }
+    if (scn.createdFromTemplate || scn.template.tutor) {
+        // switch to edit mode, unless when
+        this.toggleAppMode(false);
+        // launch tutorial, if any exist
+        tutorial = detect(
+            project.scenes.asArray(),
+            each => each.role == 'tutorial'
+        );
+        if (tutorial) {
+            this.launchTutorial(tutorial);
+        }
     }
     this.switchToScene(
         scn,
@@ -7067,16 +7473,18 @@ IDE_Morph.prototype.openProject = function (project, purgeCustomizedPrims) {
     );
 };
 
-IDE_Morph.prototype.autoLoadExtensions = function () {
+IDE_Morph.prototype.autoLoadExtensions = function (optionalScene) {
     // experimental - allow auto-loading extensions from urls specified
     // in global variables whose names start with "__module__".
     // Still very much under construction, also needs to be tweaked for
     // asynch operation
-    var urls = [];
-    Object.keys(this.globalVariables.vars).forEach(vName => {
+    var urls = [],
+        context = this;
+    if (optionalScene) { context = optionalScene; }
+    Object.keys(context.globalVariables.vars).forEach(vName => {
         var val;
         if (vName.startsWith('__module__')) {
-            val = this.globalVariables.getVar(vName);
+            val = context.globalVariables.getVar(vName);
             if (isString(val)) {
                 urls.push(val);
             }
@@ -7132,6 +7540,7 @@ IDE_Morph.prototype.switchToScene = function (
     this.add(scene.stage);
     this.stage = scene.stage;
     this.stage.messageCallbacks = listeners;
+    this.stage.tutorialMode = null;
     this.sprites = scene.sprites;
     if (pauseHats) {
         this.stage.pauseGenericHatBlocks();
@@ -7140,7 +7549,7 @@ IDE_Morph.prototype.switchToScene = function (
     scene.applyGlobalSettings();
     this.selectSprite(this.scene.currentSprite, true);
     this.corral.album.updateSelection();
-    this.fixLayout();
+    this.hideSpritePanes(this.scene.hideSprites); // this.fixLayout();
     this.corral.album.contents.children.forEach(function (morph) {
         if (morph.state) {
             morph.scrollIntoView();
@@ -7155,13 +7564,14 @@ IDE_Morph.prototype.switchToScene = function (
         this.categories.fixLayout();
         this.fixLayout();
         this.flushBlocksCache();
-        this.categories.refreshEmpty();
+        this.refreshEmptyCategories();
         this.currentSprite.palette(this.currentCategory);
         this.refreshPalette(true);
     }
-    this.toggleAppMode(appMode);
+    this.toggleAppMode(appMode && !this.scene.hideSprites);
     this.controlBar.stopButton.refresh();
     this.world().keyboardFocus = this.stage;
+    this.autoLoadExtensions();
     if (msg) {
         this.stage.fireChangeOfSceneEvent(msg, data);
     }
@@ -7278,7 +7688,7 @@ IDE_Morph.prototype.switchToUserMode = function () {
     });
     this.flushBlocksCache();
     this.refreshPalette();
-    this.categories.refreshEmpty();
+    this.refreshEmptyCategories();
     // prevent non-DialogBoxMorphs from being dropped
     // onto the World in user-mode
     world.reactToDropOf = (morph) => {
@@ -7306,7 +7716,7 @@ IDE_Morph.prototype.switchToDevMode = function () {
     this.setPosition(world.position().add(20));
     this.flushBlocksCache();
     this.refreshPalette();
-    this.categories.refreshEmpty();
+    this.refreshEmptyCategories();
     // enable non-DialogBoxMorphs to be dropped
     // onto the World in dev-mode
     delete world.reactToDropOf;
@@ -7525,7 +7935,8 @@ IDE_Morph.prototype.toggleAppMode = function (appMode) {
             this.spriteEditor,
             this.spriteBar,
             this.palette,
-            this.categories
+            this.categories,
+            this.zoomBar
         ];
 
     this.isAppMode = isNil(appMode) ? !this.isAppMode : appMode;
@@ -7589,6 +8000,10 @@ IDE_Morph.prototype.toggleAppMode = function (appMode) {
             this.corralBar.hide();
             this.corral.hide();
         }
+        // respect "blocks only" setting
+        if (this.config.noSprites) {
+            this.controlBar.stageSizeButton.hide();
+        }
     }
     this.setExtent(this.world().extent());
 };
@@ -7619,6 +8034,13 @@ IDE_Morph.prototype.toggleStageSize = function (isSmall, forcedRatio) {
             () => {
                 myself.isSmallStage = (targetRatio !== 1);
                 myself.controlBar.stageSizeButton.refresh();
+                /* // save the stage size as setting, commented out for now
+                if (myself.stageRatio === 1) {
+                    myself.removeSetting('stagescale');
+                } else {
+                    myself.saveSetting('stagescale', myself.stageRatio);
+                }
+                */
             }
         ));
     }
@@ -7665,7 +8087,7 @@ IDE_Morph.prototype.setUnifiedPalette = function (bool) {
     this.categories.fixLayout();
     this.fixLayout();
     this.flushBlocksCache();
-    this.categories.refreshEmpty();
+    this.refreshEmptyCategories();
     this.currentSprite.palette(this.currentCategory);
     this.refreshPalette(true);
     return true;
@@ -7756,8 +8178,6 @@ IDE_Morph.prototype.saveProjectsBrowser = function () {
 
 IDE_Morph.prototype.microphoneMenu = function () {
     var menu = new MenuMorph(this),
-        world = this.world(),
-        pos = this.controlBar.settingsButton.bottomLeft(),
         resolutions = ['low', 'normal', 'high', 'max'],
         microphone = this.stage.microphone,
         tick = new SymbolMorph(
@@ -7790,15 +8210,13 @@ IDE_Morph.prototype.microphoneMenu = function () {
             () => microphone.setResolution(i + 1)
         );
     });
-    menu.popup(world, pos);
+    return menu;
 };
 
 // IDE_Morph localization
 
 IDE_Morph.prototype.languageMenu = function () {
     var menu = new MenuMorph(this),
-        world = this.world(),
-        pos = this.controlBar.settingsButton.bottomLeft(),
         tick = new SymbolMorph(
             'tick',
             MorphicPreferences.menuFontSize * 0.75
@@ -7825,7 +8243,7 @@ IDE_Morph.prototype.languageMenu = function () {
             }
         )
     );
-    menu.popup(world, pos);
+    return menu;
 };
 
 IDE_Morph.prototype.setLanguage = function (lang, callback, noSave) {
@@ -7856,29 +8274,45 @@ IDE_Morph.prototype.setLanguage = function (lang, callback, noSave) {
 };
 
 IDE_Morph.prototype.reflectLanguage = function (lang, callback, noSave) {
-    var projectData,
+    var projectData, onComplete, name, tutorial,
         urlBar = location.hash;
     SnapTranslator.language = lang;
     if (!this.loadNewProject) {
+        if (this.scene.createdFromTemplate) {
+            name = this.scene.name;
+            tutorial = !isNil(this.tutorial);
+            this.scene.createdFromTemplate = false;
+            onComplete = () => {
+                this.scene.createdFromTemplate = true;
+                if (name?.length) {
+                    this.setProjectName(name, true);
+                } else {
+                    this.scenes.at(1).name = '';
+                }
+                if (tutorial) {
+                    this.launchProjectTutorial();
+                }
+            };
+        }
         this.scene.captureGlobalSettings();
         if (Process.prototype.isCatchingErrors) {
             try {
                 projectData = this.serializer.serialize(
-                    new Project(this.scenes, this.scene)
+                    new Project(this.scenes, this.scene, true)
                 );
             } catch (err) {
                 this.showMessage('Serialization failed: ' + err);
             }
         } else {
             projectData = this.serializer.serialize(
-                new Project(this.scenes, this.scene)
+                new Project(this.scenes, this.scene, true)
             );
         }
     }
     SpriteMorph.prototype.initBlocks();
     this.spriteBar.tabBar.tabTo('scripts');
     this.createCategories();
-    this.categories.refreshEmpty();
+    this.refreshEmptyCategories();
     this.createCorralBar();
     this.refreshCustomizedPalette();
     this.fixLayout();
@@ -7887,7 +8321,13 @@ IDE_Morph.prototype.reflectLanguage = function (lang, callback, noSave) {
         location.hash = urlBar;
         if (callback) {callback.call(this); }
     } else {
-        this.openProjectString(projectData, callback);
+        this.openProjectString(
+            projectData,
+            callback,
+            null,
+            true, // keepRoles
+            onComplete // restore name and template origin
+        );
     }
     if (!noSave) {
         this.saveSetting('language', lang);
@@ -7897,13 +8337,6 @@ IDE_Morph.prototype.reflectLanguage = function (lang, callback, noSave) {
 // IDE_Morph design settings
 
 IDE_Morph.prototype.looksMenu = function () {
-    this.looksMenuData().popup(
-        this.world(),
-        this.controlBar.settingsButton.bottomLeft()
-    );
-};
-
-IDE_Morph.prototype.looksMenuData = function () {
     var menu = new MenuMorph(this),
         world = this.world(),
         shiftClicked = (world.currentKey === 16),
@@ -7980,7 +8413,711 @@ IDE_Morph.prototype.looksMenuData = function () {
         'check for alternative\nGUI theme',
         false
     );
+    menu.addLine();
+    menu.addItem(localize(
+        'Magnification') + '...',
+        'userZoom'
+    );
+    menu.addItem('Zoom blocks...', 'userSetBlocksScale');
+    menu.addItem('Fade blocks...', 'userFadeBlocks');
+    if (shiftClicked) {
+        menu.addLine();
+    }
+    menu.addPreference(
+        'Blurred shadows',
+        'toggleBlurredShadows',
+        useBlurredShadows,
+        'uncheck to use solid drop\nshadows and highlights',
+        'check to use blurred drop\nshadows and highlights',
+        true
+    );
     return menu;
+};
+
+IDE_Morph.prototype.accessibilityMenu = function () {
+    var menu = new MenuMorph(this),
+        world = this.world(),
+        shiftClicked = (world.currentKey === 16),
+        on = new SymbolMorph(
+            'checkedBox',
+            MorphicPreferences.menuFontSize * 0.75
+        ),
+        off = new SymbolMorph(
+            'rectangle',
+            MorphicPreferences.menuFontSize * 0.75
+        );
+
+    menu.addPreference = function (label, toggle, test, onHint, offHint, hide) {
+        if (!hide || shiftClicked) {
+            menu.addItem(
+                [
+                    (test? on : off),
+                    localize(label)
+                ],
+                toggle,
+                test ? onHint : offHint,
+                hide ? new Color(100, 0, 0) : null
+            );
+        }
+    };
+
+    menu.addPreference(
+        'Keyboard editing',
+        () => {
+            ScriptsMorph.prototype.enableKeyboard =
+                !ScriptsMorph.prototype.enableKeyboard;
+            this.currentSprite.scripts.updateToolbar();
+            if (ScriptsMorph.prototype.enableKeyboard) {
+                this.removeSetting('keyboard');
+            } else {
+                this.saveSetting('keyboard', false);
+            }
+        },
+        ScriptsMorph.prototype.enableKeyboard,
+        'uncheck to disable\nkeyboard editing support',
+        'check to enable\nkeyboard editing support',
+        false
+    );
+    menu.addPreference(
+        'Clicking sound',
+        () => {
+            BlockMorph.prototype.toggleSnapSound();
+            if (BlockMorph.prototype.snapSound) {
+                this.saveSetting('click', true);
+            } else {
+                this.removeSetting('click');
+            }
+        },
+        BlockMorph.prototype.snapSound,
+        'uncheck to turn\nblock clicking\nsound off',
+        'check to turn\nblock clicking\nsound on'
+    );
+    menu.addItem(localize(
+        'Magnification') + '...',
+        'userZoom'
+    );
+    menu.addItem('Zoom blocks...', 'userSetBlocksScale');
+    menu.addItem('Fade blocks...', 'userFadeBlocks');
+    menu.addItem(
+        'Afterglow blocks...',
+        'userSetBlocksAfterglow'
+    );
+    menu.addLine();
+    menu.addSectionLabel('Project Settings');
+    menu.addPreference(
+        'Enforce input types',
+        () => ScriptsMorph.prototype.enforceTypes =
+            !ScriptsMorph.prototype.enforceTypes,
+        ScriptsMorph.prototype.enforceTypes,
+        'uncheck to allow\ndropping reporters\ninto unmatching slots',
+        'disable dropping reporters\ninto unmatching slots',
+        false
+    );
+    menu.addPreference(
+        'Disable click-to-run',
+        () => ThreadManager.prototype.disableClickToRun =
+            !ThreadManager.prototype.disableClickToRun,
+        ThreadManager.prototype.disableClickToRun,
+        'uncheck to enable\ndirectly running blocks\nby clicking on them',
+        'check to disable\ndirectly running blocks\nby clicking on them',
+        false
+    );
+    menu.addPreference(
+        'Disable dragging data',
+        () => SpriteMorph.prototype.disableDraggingData =
+            !SpriteMorph.prototype.disableDraggingData,
+        SpriteMorph.prototype.disableDraggingData,
+        'uncheck to drag media\nand blocks out of\nwatchers and balloons',
+        'disable dragging media\nand blocks out of\nwatchers and balloons',
+        false
+    );
+    menu.addLine();
+    menu.addSectionLabel('Temporary Settings');
+    menu.addPreference(
+        'Contrast blocks',
+        'toggleZebraColoring',
+        BlockMorph.prototype.zebraContrast,
+        'uncheck to disable alternating\ncolors for nested block',
+        'check to enable alternating\ncolors for nested blocks',
+        false
+    );
+    menu.addItem(
+        localize('Dragging threshold') + '...',
+        'userSetDragThreshold',
+        'specify the distance the hand has to move\n' +
+            'before it picks up an object'
+    );
+    return menu;
+};
+
+IDE_Morph.prototype.ideSettingsMenu = function () {
+    var menu = new MenuMorph(this),
+        world = this.world(),
+        shiftClicked = (world.currentKey === 16),
+        on = new SymbolMorph(
+            'checkedBox',
+            MorphicPreferences.menuFontSize * 0.75
+        ),
+        off = new SymbolMorph(
+            'rectangle',
+            MorphicPreferences.menuFontSize * 0.75
+        );
+
+    menu.addPreference = function (label, toggle, test, onHint, offHint, hide) {
+        if (!hide || shiftClicked) {
+            menu.addItem(
+                [
+                    (test? on : off),
+                    localize(label)
+                ],
+                toggle,
+                test ? onHint : offHint,
+                hide ? new Color(100, 0, 0) : null
+            );
+        }
+    };
+
+    menu.addPreference(
+        'Keyboard editing',
+        () => {
+            ScriptsMorph.prototype.enableKeyboard =
+                !ScriptsMorph.prototype.enableKeyboard;
+            this.currentSprite.scripts.updateToolbar();
+            if (ScriptsMorph.prototype.enableKeyboard) {
+                this.removeSetting('keyboard');
+            } else {
+                this.saveSetting('keyboard', false);
+            }
+        },
+        ScriptsMorph.prototype.enableKeyboard,
+        'uncheck to disable\nkeyboard editing support',
+        'check to enable\nkeyboard editing support',
+        false
+    );
+    menu.addPreference(
+        'Clicking sound',
+        () => {
+            BlockMorph.prototype.toggleSnapSound();
+            if (BlockMorph.prototype.snapSound) {
+                this.saveSetting('click', true);
+            } else {
+                this.removeSetting('click');
+            }
+        },
+        BlockMorph.prototype.snapSound,
+        'uncheck to turn\nblock clicking\nsound off',
+        'check to turn\nblock clicking\nsound on'
+    );
+    menu.addPreference(
+        'Long form input dialog',
+        'toggleLongFormInputDialog',
+        InputSlotDialogMorph.prototype.isLaunchingExpanded,
+        'uncheck to use the input\ndialog in short form',
+        'check to always show slot\ntypes in the input dialog'
+    );
+    menu.addItem(
+        'Afterglow blocks...',
+        'userSetBlocksAfterglow'
+    );
+    if (shiftClicked) {
+        menu.addLine();
+    }
+    menu.addPreference(
+        'Nested auto-wrapping',
+        () => {
+            ScriptsMorph.prototype.enableNestedAutoWrapping =
+                !ScriptsMorph.prototype.enableNestedAutoWrapping;
+            if (ScriptsMorph.prototype.enableNestedAutoWrapping) {
+                this.removeSetting('autowrapping');
+            } else {
+                this.saveSetting('autowrapping', false);
+            }
+        },
+        ScriptsMorph.prototype.enableNestedAutoWrapping,
+        'uncheck to confine auto-wrapping\nto top-level block stacks',
+        'check to enable auto-wrapping\ninside nested block stacks',
+        true
+    );
+    menu.addPreference(
+        'Table support',
+        () => {
+            List.prototype.enableTables =
+                !List.prototype.enableTables;
+            if (List.prototype.enableTables) {
+                this.removeSetting('tables');
+            } else {
+                this.saveSetting('tables', false);
+            }
+        },
+        List.prototype.enableTables,
+        'uncheck to disable\nmulti-column list views',
+        'check for multi-column\nlist view support',
+        true
+    );
+    if (List.prototype.enableTables) {
+        menu.addPreference(
+            'Table lines',
+            () => {
+                TableMorph.prototype.highContrast =
+                    !TableMorph.prototype.highContrast;
+                if (TableMorph.prototype.highContrast) {
+                    this.saveSetting('tableLines', true);
+                } else {
+                    this.removeSetting('tableLines');
+                }
+            },
+            TableMorph.prototype.highContrast,
+            'uncheck for less contrast\nmulti-column list views',
+            'check for higher contrast\ntable views',
+            true
+        );
+    }
+    menu.addPreference(
+        'Plain prototype labels',
+        'togglePlainPrototypeLabels',
+        BlockLabelPlaceHolderMorph.prototype.plainLabel,
+        'uncheck to always show (+) symbols\nin block prototype labels',
+        'check to hide (+) symbols\nin block prototype labels',
+        true
+    );
+    return menu;
+};
+
+
+IDE_Morph.prototype.projectSettingsMenu = function () {
+    var menu = new MenuMorph(this),
+        stage = this.stage,
+        world = this.world(),
+        shiftClicked = (world.currentKey === 16),
+        on = new SymbolMorph(
+            'checkedBox',
+            MorphicPreferences.menuFontSize * 0.75
+        ),
+        off = new SymbolMorph(
+            'rectangle',
+            MorphicPreferences.menuFontSize * 0.75
+        );
+
+    menu.addPreference = function (label, toggle, test, onHint, offHint, hide) {
+        if (!hide || shiftClicked) {
+            menu.addItem(
+                [
+                    (test? on : off),
+                    localize(label)
+                ],
+                toggle,
+                test ? onHint : offHint,
+                hide ? new Color(100, 0, 0) : null
+            );
+        }
+    };
+
+    menu.addSubPreference = function (
+        label,
+        toggle,
+        test,
+        onHint,
+        offHint,
+        hide
+    ) {
+        if (!hide || shiftClicked) {
+            menu.addItem(
+                [
+                    (test? on : off),
+                    '  ' + localize(label)
+                ],
+                toggle,
+                test ? onHint : offHint,
+                hide ? new Color(100, 0, 0) : null
+            );
+        }
+    };
+
+    menu.addItem(
+        'Stage size...',
+        'userSetStageSize'
+    );
+    if (!this.performerMode) {
+        menu.addPreference(
+            'Blocks only',
+            () => this.hideSpritePanes(!this.scene.hideSprites),
+            this.scene.hideSprites,
+            'uncheck to show\nthe stage and\nsprite editor panes',
+            'check to hide\nthe stage and \nsprite editor panes'
+        );
+    }
+    menu.addPreference(
+        'Single palette',
+        () => this.toggleUnifiedPalette(),
+        this.scene.unifiedPalette,
+        'uncheck to show only the selected category\'s blocks',
+        'check to show all blocks in a single palette',
+        false
+    );
+    if (this.scene.unifiedPalette) {
+        menu.addSubPreference(
+            'Show categories',
+            () => this.toggleCategoryNames(),
+            this.scene.showCategories,
+            'uncheck to hide\ncategory names\nin the palette',
+            'check to show\ncategory names\nin the palette'
+        );
+        menu.addSubPreference(
+            'Show buttons',
+            () => this.togglePaletteButtons(),
+            this.scene.showPaletteButtons,
+            'uncheck to hide buttons\nin the palette',
+            'check to show buttons\nin the palette'
+        );
+    }
+    menu.addPreference(
+        'Hide empty categories',
+        () => {
+            this.scene.hideEmptyCategories = !this.scene.hideEmptyCategories;
+            this.createCategories();
+            this.refreshEmptyCategories();
+            this.createPaletteHandle();
+            this.fixLayout();
+        },
+        this.scene.hideEmptyCategories,
+        'uncheck to show all primitive block categories',
+        'check to hide empty primitive block categories',
+        false
+    );
+    menu.addLine();
+    menu.addPreference(
+        'Log pen vectors',
+        () => StageMorph.prototype.enablePenLogging =
+            !StageMorph.prototype.enablePenLogging,
+        StageMorph.prototype.enablePenLogging,
+        'uncheck to turn off\nlogging pen vectors',
+        'check to turn on\nlogging pen vectors',
+        false
+    );
+    menu.addPreference(
+        'Codification support',
+        () => {
+            StageMorph.prototype.enableCodeMapping =
+                !StageMorph.prototype.enableCodeMapping;
+            this.flushBlocksCache('variables');
+            this.refreshPalette();
+            this.refreshEmptyCategories();
+        },
+        StageMorph.prototype.enableCodeMapping,
+        'uncheck to disable\nblock to text mapping features',
+        'check for block\nto text mapping features',
+        false
+    );
+    menu.addPreference(
+        'Flat line ends',
+        () => SpriteMorph.prototype.useFlatLineEnds =
+            !SpriteMorph.prototype.useFlatLineEnds,
+        SpriteMorph.prototype.useFlatLineEnds,
+        'uncheck for round ends of lines',
+        'check for flat ends of lines'
+    );
+    menu.addPreference(
+        'Thread safe scripts',
+        () => stage.isThreadSafe = !stage.isThreadSafe,
+        this.stage.isThreadSafe,
+        'uncheck to allow\nscript reentrance',
+        'check to disallow\nscript reentrance'
+    );
+    menu.addPreference(
+        'Enforce input types',
+        () => ScriptsMorph.prototype.enforceTypes =
+            !ScriptsMorph.prototype.enforceTypes,
+        ScriptsMorph.prototype.enforceTypes,
+        'uncheck to allow\ndropping reporters\ninto unmatching slots',
+        'disable dropping reporters\ninto unmatching slots',
+        false
+    );
+    menu.addPreference(
+        'HSL pen color model',
+        () => {
+            SpriteMorph.prototype.penColorModel =
+                SpriteMorph.prototype.penColorModel === 'hsl' ? 'hsv' : 'hsl';
+            this.refreshIDE();
+        },
+        SpriteMorph.prototype.penColorModel === 'hsl',
+        'uncheck to switch pen colors\nand graphic effects to HSV',
+        'check to switch pen colors\nand graphic effects to HSL',
+        false
+    );
+    menu.addPreference(
+        'Disable click-to-run',
+        () => ThreadManager.prototype.disableClickToRun =
+            !ThreadManager.prototype.disableClickToRun,
+        ThreadManager.prototype.disableClickToRun,
+        'uncheck to enable\ndirectly running blocks\nby clicking on them',
+        'check to disable\ndirectly running blocks\nby clicking on them',
+        false
+    );
+    menu.addPreference(
+        'Disable dragging data',
+        () => SpriteMorph.prototype.disableDraggingData =
+            !SpriteMorph.prototype.disableDraggingData,
+        SpriteMorph.prototype.disableDraggingData,
+        'uncheck to drag media\nand blocks out of\nwatchers and balloons',
+        'disable dragging media\nand blocks out of\nwatchers and balloons',
+        false
+    );
+    if (shiftClicked) {
+        menu.addLine();
+    }
+    menu.addPreference(
+        'Inheritance support',
+        () => {
+            StageMorph.prototype.enableInheritance =
+                !StageMorph.prototype.enableInheritance;
+            this.flushBlocksCache('variables');
+            this.refreshPalette();
+            this.refreshEmptyCategories();
+        },
+        StageMorph.prototype.enableInheritance,
+        'uncheck to disable\nsprite inheritance features',
+        'check for sprite\ninheritance features',
+        true
+    );
+    menu.addPreference(
+        'Hyper blocks support',
+        () => Process.prototype.enableHyperOps =
+            !Process.prototype.enableHyperOps,
+        Process.prototype.enableHyperOps,
+        'uncheck to disable\nusing operators on lists and tables',
+        'check to enable\nusing operators on lists and tables',
+        true
+    );
+    menu.addPreference(
+        'Ternary Boolean slots',
+        () => BooleanSlotMorph.prototype.isTernary =
+            !BooleanSlotMorph.prototype.isTernary,
+        BooleanSlotMorph.prototype.isTernary,
+        'uncheck to limit\nBoolean slots to true / false',
+        'check to allow\nempty Boolean slots',
+        true
+    );
+    menu.addPreference(
+        'Persist linked sublist IDs',
+        () => StageMorph.prototype.enableSublistIDs =
+            !StageMorph.prototype.enableSublistIDs,
+        StageMorph.prototype.enableSublistIDs,
+        'uncheck to disable\nsaving linked sublist identities',
+        'check to enable\nsaving linked sublist identities',
+        true
+    );
+    return menu;
+};
+
+IDE_Morph.prototype.templateSettingsMenu = function () {
+    var menu = new MenuMorph(this),
+        settings = ['tutor', 'lang', 'zoom', 'scale', 'fade', 'flat', 'bright'],
+        tick = new SymbolMorph(
+            'tick',
+            MorphicPreferences.menuFontSize * 0.75
+        ),
+        empty = tick.fullCopy(),
+        on = new SymbolMorph(
+            'checkedBox',
+            MorphicPreferences.menuFontSize * 0.75
+        ),
+        off = new SymbolMorph(
+            'rectangle',
+            MorphicPreferences.menuFontSize * 0.75
+        );
+
+    menu.addPreference = function (label, toggle, test, onHint, offHint) {
+        menu.addItem(
+            [
+                (test? on : off),
+                localize(label)
+            ],
+            toggle,
+            test ? onHint : offHint
+        );
+    };
+
+    menu.selectAll = () => settings.map(each =>
+        this.scene.template[each] = null);
+    menu.selectNone = () => settings.map(each =>
+        delete this.scene.template[each]);
+    menu.allSelected = () => settings.every(each =>
+        this.scene.template[each] !== undefined);
+    menu.noneSelected = () => settings.every(each =>
+        this.scene.template[each] === undefined);
+
+    empty.render = nop;
+
+    menu.addItem(
+        [
+            menu.allSelected() ? tick : empty,
+            localize('all')
+        ],
+        menu.selectAll
+    );
+    menu.addItem(
+        [
+            menu.noneSelected() ? tick : empty,
+            localize('none')
+        ],
+        menu.selectNone
+    );
+
+    menu.addLine();
+
+    menu.addPreference(
+        'Tutorial',
+        () => {
+            if (this.scene.template.tutor === undefined) {
+                this.scene.template.tutor = null;
+            } else {
+                delete this.scene.template.tutor;
+            }
+        },
+        this.scene.template.tutor !== undefined
+    );
+    menu.addPreference(
+        'Language',
+        () => {
+            if (this.scene.template.lang === undefined) {
+                this.scene.template.lang = null;
+            } else {
+                delete this.scene.template.lang;
+            }
+        },
+        this.scene.template.lang !== undefined
+    );
+    menu.addPreference(
+        'Magnification',
+        () => {
+            if (this.scene.template.zoom === undefined) {
+                this.scene.template.zoom = null;
+            } else {
+                delete this.scene.template.zoom;
+            }
+        },
+        this.scene.template.zoom !== undefined
+    );
+    menu.addPreference(
+        'Flat design',
+        () => {
+            if (this.scene.template.flat === undefined) {
+                this.scene.template.flat = null;
+            } else {
+                delete this.scene.template.flat;
+            }
+        },
+        this.scene.template.flat !== undefined
+    );
+    menu.addPreference(
+        'Bright theme',
+        () => {
+            if (this.scene.template.bright === undefined) {
+                this.scene.template.bright = null;
+            } else {
+                delete this.scene.template.bright;
+            }
+        },
+        this.scene.template.bright !== undefined
+    );
+    menu.addPreference(
+        'Fade blocks',
+        () => {
+            if (this.scene.template.fade === undefined) {
+                this.scene.template.fade = null;
+            } else {
+                delete this.scene.template.fade;
+            }
+        },
+        this.scene.template.fade !== undefined
+    );
+    menu.addPreference(
+        'Zoom blocks',
+        () => {
+            if (this.scene.template.scale === undefined) {
+                this.scene.template.scale = null;
+            } else {
+                delete this.scene.template.scale;
+            }
+        },
+        this.scene.template.scale !== undefined
+    );
+    return menu;
+};
+
+// IDE_Morph zoom
+
+IDE_Morph.prototype.userZoom = function () {
+    var max = Math.floor(this.maxZoom()),
+        options = {},
+        scales = [100, 110, 125, 150, 175, 200, 250, 300, 400, 500, max].filter(
+            n => n <= max),
+        initial = ZOOM,
+        ratio = this.stageRatio,
+        last = ZOOM * 100,
+        update,
+        dlg;
+    scales.forEach(n => options[n + '%'] = n);
+    dlg = new DialogBoxMorph(
+        this,
+        'setZoom'
+    ).withKey('zoom');
+    /*
+    if (MorphicPreferences.isTouchDevice) {
+        dlg.isDraggable = false;
+    }
+    */
+    dlg.cancel = () => {
+        // restore initial zoom and stage scale
+        this.setZoom(initial * 100);
+        this.stageRatio = ratio;
+        this.isSmallStage = (this.stageRatio !== 1);
+        this.controlBar.stageSizeButton.refresh();
+        this.setExtent(this.world().extent());
+        dlg.destroy();
+    };
+    update = n => {
+        var normal = dlg.position().divideBy(last / 100),
+            target = normal.multiplyBy(n / 100),
+            delta = dlg.position().subtract(target);
+        this.setZoom(n);
+        dlg.moveBy(delta);
+        last = n;
+    };
+    dlg.prompt(
+        'Magnification',
+        Math.round(ZOOM * 100).toString(),
+        this.world(),
+        null, // pic
+        options,
+        false, // read only?
+        true, // numeric
+        100, // slider min
+        max, // slider max
+        update, // slider action
+        2 // decimals
+    );
+};
+
+IDE_Morph.prototype.setZoom = function (percent, noSave) {
+    var wrld = this.world();
+    this.controlBar.stageSizeButton.refresh();
+    this.world().zoom(Math.max(Math.min(percent, this.maxZoom()), 100) / 100);
+    this.siblings().forEach(morph => morph.keepWithin(wrld));
+    if (noSave) {return; }
+    if (ZOOM > 1) {
+        this.saveSetting('magnification', ZOOM);
+    } else {
+        this.removeSetting('magnification');
+    }
+};
+
+IDE_Morph.prototype.maxZoom = function () {
+    var wc = this.world().worldCanvas;
+    return Math.min(
+        wc.width / this.minWidth(),
+        wc.height / this.minHeight()
+    ) * 100;
 };
 
 // IDE_Morph blocks scaling
@@ -8063,20 +9200,36 @@ IDE_Morph.prototype.userSetBlocksScale = function () {
     );
 };
 
-IDE_Morph.prototype.setBlocksScale = function (num) {
-    var projectData;
+IDE_Morph.prototype.setBlocksScale = function (num, noSave) {
+    var projectData, onComplete, name, tutorial;
+    if (this.scene.createdFromTemplate) {
+        name = this.scene.name;
+        tutorial = !isNil(this.tutorial);
+        this.scene.createdFromTemplate = false;
+        onComplete = () => {
+            this.scene.createdFromTemplate = true;
+            if (name?.length) {
+                this.setProjectName(name, true);
+            } else {
+                this.scenes.at(1).name = '';
+            }
+            if (tutorial) {
+                this.launchProjectTutorial();
+            }
+        };
+    }
     this.scene.captureGlobalSettings();
     if (Process.prototype.isCatchingErrors) {
         try {
             projectData = this.serializer.serialize(
-                new Project(this.scenes, this.scene)
+                new Project(this.scenes, this.scene, true)
             );
         } catch (err) {
             this.showMessage('Serialization failed: ' + err);
         }
     } else {
         projectData = this.serializer.serialize(
-            new Project(this.scenes, this.scene)
+            new Project(this.scenes, this.scene, true)
         );
     }
     SpriteMorph.prototype.initBlocks();
@@ -8084,12 +9237,20 @@ IDE_Morph.prototype.setBlocksScale = function (num) {
     CommentMorph.prototype.refreshScale();
     this.spriteBar.tabBar.tabTo('scripts');
     this.createCategories();
-    this.categories.refreshEmpty();
+    this.refreshEmptyCategories();
     this.createCorralBar();
     this.refreshCustomizedPalette();
     this.fixLayout();
-    this.openProjectString(projectData);
-    this.saveSetting('zoom', num);
+    this.openProjectString(
+            projectData,
+            null,
+            null,
+            true,  // keepRoles
+            onComplete // restore name and template origin
+        );
+    if (!noSave) {
+        this.saveSetting('zoom', num);
+    }
 };
 
 // IDE_Morph blocks fading
@@ -8308,6 +9469,32 @@ IDE_Morph.prototype.setStageExtent = function (aPoint) {
     }
 };
 
+// IDE_Morph - hiding the sprites & stage related panes for "functions-first"
+// microworlds, experimental in v12, not sure if this is a good idea - jens
+
+IDE_Morph.prototype.hideSpritePanes = function (choice = true) {
+    this.scene.hideSprites = (choice === true);
+    if (this.scene.hideSprites) {
+        this.config.noSprites = true;
+        this.applyPaneHidingConfigurations();
+        this.controlBar.stageSizeButton.hide();
+        this.controlBar.appModeButton.hide();
+        this.controlBar.startButton.hide();
+    } else {
+        this.config.noSprites = false;
+        this.config.noSpriteEdits = false;
+        this.controlBar.stageSizeButton.show();
+        this.controlBar.appModeButton.show();
+        this.controlBar.startButton.show();
+        this.spriteBar.show();
+        this.stageHandle.show();
+        this.stage.show();
+        this.corralBar.show();
+        this.corral.show();
+    }
+    this.fixLayout();
+};
+
 // IDE_Morph dragging threshold (internal feature)
 
 IDE_Morph.prototype.userSetDragThreshold = function () {
@@ -8334,29 +9521,51 @@ IDE_Morph.prototype.userSetDragThreshold = function () {
 IDE_Morph.prototype.userCustomizePalette = function (callback = nop) {
     // highly experimental for v10 - tweak the palette blocks,
     // e.g. replace all primitives with custom block definitions etc.
-    var projectData;
+    var projectData, onComplete, name, tutorial;
+    if (this.scene.createdFromTemplate) {
+        name = this.scene.name;
+        tutorial = !isNil(this.tutorial);
+        this.scene.createdFromTemplate = false;
+        onComplete = () => {
+            this.scene.createdFromTemplate = true;
+            if (name?.length) {
+                this.setProjectName(name, true);
+            } else {
+                this.scenes.at(1).name = '';
+            }
+            if (tutorial) {
+                this.launchProjectTutorial();
+            }
+        };
+    }
     this.scene.captureGlobalSettings();
     if (Process.prototype.isCatchingErrors) {
         try {
             projectData = this.serializer.serialize(
-                new Project(this.scenes, this.scene)
+                new Project(this.scenes, this.scene, true)
             );
         } catch (err) {
             this.showMessage('Serialization failed: ' + err);
         }
     } else {
         projectData = this.serializer.serialize(
-            new Project(this.scenes, this.scene)
+            new Project(this.scenes, this.scene, true)
         );
     }
     SpriteMorph.prototype.initBlocks();
     callback();
     this.spriteBar.tabBar.tabTo('scripts');
     this.createCategories();
-    this.categories.refreshEmpty();
+    this.refreshEmptyCategories();
     this.createCorralBar();
     this.fixLayout();
-    this.openProjectString(projectData, null, true); // no prims
+    this.openProjectString(
+        projectData,
+        null,
+        true, // no prims
+        true, // keepRoles
+        onComplete // restore name and template origin
+    );
 };
 
 // IDE_Morph cloud interface
@@ -8632,9 +9841,9 @@ IDE_Morph.prototype.saveProjectToCloud = function (name) {
     this.cloud.saveProject(
         this.getProjectName(),
         projectBody,
-        () => {
+        (message) => {
             this.recordSavedChanges();
-            this.showMessage('saved.', 2);
+            this.showMessage(message, 2);
         },
         this.cloudError()
     );
@@ -9048,6 +10257,116 @@ IDE_Morph.prototype.warnAboutDev = function () {
             'visit https://snap.berkeley.edu/run\n' +
             'for the official Snap! installation.'
     ).nag = true;
+};
+
+// IDE_Morph tutorial scene
+
+IDE_Morph.prototype.launchProjectTutorial = function () {
+    // if both a tutorial and a non-tutorial scene exist in the project,
+    // make sure the non-tutorial scene is active and launch the tutorial
+    var scns = this.scenes.itemsArray(),
+        help = scns.find(any => any.role === 'tutorial'),
+        work = scns.find(any => any.role !== 'tutorial');
+    if (help && work) {
+        if (this.scene.role === 'tutorial') {
+            this.switchToScene(work);
+        }
+        this.launchTutorial(help);
+    }
+};
+
+IDE_Morph.prototype.launchTutorial = function (scene) {
+    // open and run a scene in a separate dialog box
+    var dlg = new DialogBoxMorph(
+                null,
+                () => {
+                    scene.stop();
+                    this.tutorial = null;
+                    this.corral.fixLayout(); // update scene icons
+                }
+            ).withKey('tutorial ' + scene.name),
+        handle,
+        diff;
+
+    // handle loading extension modules for the tutorial scene
+    this.autoLoadExtensions(scene);
+
+    dlg.padding = MorphicPreferences.isFlat ? 1 : dlg.corner;
+    dlg.stackPadding = 0;
+    this.escapeTutorial();
+    dlg.scene = scene;
+    dlg.ide = this;
+    scene.stage.setScale(1);
+    scene.stage.tutorialMode = scene;
+    dlg.labelString = scene.displayName();
+    dlg.createLabel();
+    dlg.addBody(scene.stage);
+    // dlg.addButton('ok', 'OK');
+    dlg.fixLayout();
+    dlg.popUp(this.world(), true); // noFocus
+    dlg.nag = true; // don't close when switching scenes
+    dlg.cancel = nop; // disallow pressing ESC to close the window
+    this.tutorial = dlg;
+    this.corral.fixLayout(); // update scene icons
+    diff = dlg.extent().subtract(scene.stage.dimensions);
+    dlg.minScale = (100 - (Math.min(diff.x, diff.y))) /
+        Math.min(scene.stage.dimensions.x, scene.stage.dimensions.y);
+
+    handle = new HandleMorph(
+        dlg,
+        100,
+        100,
+        dlg.padding,
+        dlg.padding
+    );
+
+    handle.mouseMove = function (pos) {
+        var newPos, newExt;
+        newPos = pos.subtract(this.offset);
+        newExt = newPos.add(
+            this.extent().add(this.inset)
+        ).subtract(this.target.bounds.origin).subtract(diff);
+        newExt = newExt.max(this.minExtent);
+        scene.stage.setScale(Math.min(
+            newExt.x / scene.stage.dimensions.x,
+            newExt.y / scene.stage.dimensions.y
+        ));
+        this.target.fixLayout();
+    };
+
+    dlg.fixLayout = function () {
+        DialogBoxMorph.prototype.fixLayout.call(this);
+        handle.setPosition(
+            this.bottomRight().subtract(handle.extent().add(handle.inset))
+        );
+    };
+
+    dlg.outlinePathBody = function (ctx, radius) {
+        var th = Math.floor(fontHeight(this.titleFontSize)) +
+                this.titlePadding * 2;
+        ctx.roundRect(
+            0,
+            th,
+            this.width(),
+            this.height() - th,
+            MorphicPreferences.isFlat ? 0 : [0, 0, radius, radius]
+        );
+    };
+
+    this.world().schedule(() =>
+        scene.stage.fireGreenFlagEvent(),
+        0
+    );
+};
+
+IDE_Morph.prototype.escapeTutorial = function () {
+    if (!this.tutorial) {
+        return;
+    }
+    this.tutorial.scene.stage.tutorialMode = null;
+    this.tutorial.ok();
+    this.tutorial = null;
+    this.corral.fixLayout(); // update scene icons
 };
 
 // ProjectDialogMorph ////////////////////////////////////////////////////
@@ -9719,21 +11038,23 @@ ProjectDialogMorph.prototype.installCloudProjectList = function (pl) {
                 this.preview.rightCenter().add(new Point(2, 0))
             );
         }
-        if (item.ispublic) {
-            this.shareButton.hide();
-            this.unshareButton.show();
-            if (item.ispublished) {
-                this.publishButton.hide();
-                this.unpublishButton.show();
+        if (!this.ide.config.noShare) {
+            if (item.ispublic) {
+                this.shareButton.hide();
+                this.unshareButton.show();
+                if (item.ispublished) {
+                    this.publishButton.hide();
+                    this.unpublishButton.show();
+                } else {
+                    this.publishButton.show();
+                    this.unpublishButton.hide();
+                }
             } else {
-                this.publishButton.show();
+                this.unshareButton.hide();
+                this.shareButton.show();
+                this.publishButton.hide();
                 this.unpublishButton.hide();
             }
-        } else {
-            this.unshareButton.hide();
-            this.shareButton.show();
-            this.publishButton.hide();
-            this.unpublishButton.hide();
         }
         this.buttons.fixLayout();
         this.fixLayout();
@@ -9743,8 +11064,10 @@ ProjectDialogMorph.prototype.installCloudProjectList = function (pl) {
     if (this.task === 'open' || this.task === 'add') {
         this.recoverButton.show();
     }
-    this.shareButton.show();
-    this.unshareButton.hide();
+    if (!this.ide.config.noShare) {
+        this.shareButton.show();
+        this.unshareButton.hide();
+    }
     this.deleteButton.show();
     this.buttons.fixLayout();
     this.fixLayout();
@@ -10997,18 +12320,16 @@ SpriteIconMorph.prototype.createThumbnail = function () {
     if (this.thumbnail) {
         this.thumbnail.destroy();
     }
-
-    this.thumbnail = new Morph();
-    this.thumbnail.isCachingImage = true;
-    this.thumbnail.bounds.setExtent(this.thumbSize);
-    if (this.object instanceof SpriteMorph) { // support nested sprites
-        this.thumbnail.cachedImage = this.object.fullThumbnail(
-            this.thumbSize,
-            this.thumbnail.cachedImage
-        );
+    if (this.object.thumb) { // support nested sprites
+        this.thumbnail = this.object.thumb(this.thumbSize);
         this.add(this.thumbnail);
-        this.createRotationButton();
+        if (this.object instanceof SpriteMorph) {
+            this.createRotationButton();
+        }
     } else {
+        this.thumbnail = new Morph();
+        this.thumbnail.isCachingImage = true;
+        this.thumbnail.bounds.setExtent(this.thumbSize);
         this.thumbnail.cachedImage = this.object.thumbnail(
             this.thumbSize,
             this.thumbnail.cachedImage
@@ -11081,7 +12402,14 @@ SpriteIconMorph.prototype.createRotationButton = function () {
 
 SpriteIconMorph.prototype.step = function () {
     if (this.version !== this.object.version) {
-        this.createThumbnail();
+        if (this.object.thumb) {
+            this.thumbnail.rerender();
+        } else {
+            this.createThumbnail();
+        }
+        if (this.object instanceof SpriteMorph) {
+            this.createRotationButton();
+        }
         this.createLabel();
         this.fixLayout();
         this.version = this.object.version;
@@ -11692,7 +13020,7 @@ CostumeIconMorph.prototype.duplicateCostume = function () {
 CostumeIconMorph.prototype.removeCostume = function () {
     var wardrobe = this.parentThatIsA(WardrobeMorph),
         idx = this.parent.children.indexOf(this),
-        off = CamSnapshotDialogMorph.prototype.enableCamera ? 3 : 2;
+        off = CamSnapshotDialogMorph.prototype.enableCamera ? 4 : 3;
     wardrobe.removeCostumeAt(idx - off); // ignore paintbrush and camera buttons
     if (wardrobe.sprite.costume === this.object) {
         wardrobe.sprite.wearCostume(null);
@@ -11754,7 +13082,7 @@ CostumeIconMorph.prototype.disinherit = function () {
         idx = this.parent.children.indexOf(this);
     if (wardrobe.sprite.inheritsAttribute('costumes')) {
         wardrobe.sprite.shadowAttribute('costumes');
-        this.object = wardrobe.sprite.costumes.at(idx - 3);
+        this.object = wardrobe.sprite.costumes.at(idx - 4);
     }
 };
 
@@ -11992,6 +13320,7 @@ WardrobeMorph.prototype.updateList = function () {
         oldPos = this.contents.position(),
         icon,
         txt,
+        shapesbutton,
         paintbutton,
         cambutton;
 
@@ -12010,6 +13339,30 @@ WardrobeMorph.prototype.updateList = function () {
     this.addContents(icon);
     y = icon.bottom() + padding;
 
+    shapesbutton = new PushButtonMorph(
+        this,
+        "importNew",
+        new SymbolMorph("picture", 15)
+    );
+
+    shapesbutton.padding = 0;
+    shapesbutton.corner = 12;
+    shapesbutton.color = IDE_Morph.prototype.groupColor;
+    shapesbutton.highlightColor = IDE_Morph.prototype.frameColor;
+    shapesbutton.pressColor = shapesbutton.highlightColor;
+    shapesbutton.labelMinExtent = new Point(36, 18);
+    shapesbutton.labelShadowOffset = new Point(-1, -1);
+    shapesbutton.labelShadowColor = shapesbutton.highlightColor;
+    shapesbutton.labelColor = TurtleIconMorph.prototype.labelColor;
+    shapesbutton.contrast = this.buttonContrast;
+    shapesbutton.hint = "Select a costume from the media library";
+    shapesbutton.setPosition(new Point(x, y));
+    shapesbutton.fixLayout();
+    shapesbutton.setCenter(icon.center());
+    shapesbutton.setLeft(icon.right() + padding * 4);
+
+    this.addContents(shapesbutton);
+
     paintbutton = new PushButtonMorph(
         this,
         "paintNew",
@@ -12018,7 +13371,7 @@ WardrobeMorph.prototype.updateList = function () {
     paintbutton.padding = 0;
     paintbutton.corner = 12;
     paintbutton.color = IDE_Morph.prototype.groupColor;
-    paintbutton.highlightColor = IDE_Morph.prototype.frameColor.darker(50);
+    paintbutton.highlightColor = IDE_Morph.prototype.frameColor;
     paintbutton.pressColor = paintbutton.highlightColor;
     paintbutton.labelMinExtent = new Point(36, 18);
     paintbutton.labelShadowOffset = new Point(-1, -1);
@@ -12029,7 +13382,7 @@ WardrobeMorph.prototype.updateList = function () {
     paintbutton.setPosition(new Point(x, y));
     paintbutton.fixLayout();
     paintbutton.setCenter(icon.center());
-    paintbutton.setLeft(icon.right() + padding * 4);
+    paintbutton.setLeft(shapesbutton.right() + padding);
 
     this.addContents(paintbutton);
 
@@ -12042,7 +13395,7 @@ WardrobeMorph.prototype.updateList = function () {
         cambutton.padding = 0;
         cambutton.corner = 12;
         cambutton.color = IDE_Morph.prototype.groupColor;
-        cambutton.highlightColor = IDE_Morph.prototype.frameColor.darker(50);
+        cambutton.highlightColor = IDE_Morph.prototype.frameColor;
         cambutton.pressColor = paintbutton.highlightColor;
         cambutton.labelMinExtent = new Point(36, 18);
         cambutton.labelShadowOffset = new Point(-1, -1);
@@ -12124,6 +13477,17 @@ WardrobeMorph.prototype.removeCostumeAt = function (idx) {
     this.sprite.shadowAttribute('costumes');
     this.sprite.costumes.remove(idx);
     this.updateList();
+};
+
+WardrobeMorph.prototype.importNew = function () {
+    var ide = this.parentThatIsA(IDE_Morph),
+        graphicsName = ide.currentSprite instanceof SpriteMorph ?
+                'Costumes' : 'Backgrounds';
+    if (location.protocol === 'file:') {
+        ide.importLocalFile();
+        return;
+    }
+    ide.importMedia(graphicsName);
 };
 
 WardrobeMorph.prototype.paintNew = function () {
@@ -12402,7 +13766,7 @@ SoundIconMorph.prototype.renameSound = function () {
 
 SoundIconMorph.prototype.removeSound = function () {
     var jukebox = this.parentThatIsA(JukeboxMorph),
-        idx = this.parent.children.indexOf(this) - 1;
+        idx = this.parent.children.indexOf(this) - 2;
     jukebox.removeSound(idx);
     jukebox.sprite.recordUserEdit(
         'sound',
@@ -12430,7 +13794,7 @@ SoundIconMorph.prototype.disinherit = function () {
         idx = this.parent.children.indexOf(this);
     if (jukebox.sprite.inheritsAttribute('sounds')) {
         jukebox.sprite.shadowAttribute('sounds');
-        this.object = jukebox.sprite.sounds.at(idx - 1);
+        this.object = jukebox.sprite.sounds.at(idx - 2);
     }
 };
 
@@ -12484,6 +13848,7 @@ JukeboxMorph.prototype.updateList = function () {
         icon,
         txt,
         ide = this.sprite.parentThatIsA(IDE_Morph),
+        importButton,
         recordButton;
 
     this.changed();
@@ -12502,15 +13867,36 @@ JukeboxMorph.prototype.updateList = function () {
     txt.setPosition(new Point(x, y));
     this.addContents(txt);
 
+    importButton = new PushButtonMorph(
+        this,
+        'importNew',
+        new SymbolMorph('notes', 15)
+    );
+    importButton.padding = 0;
+    importButton.corner = 12;
+    importButton.color = IDE_Morph.prototype.groupColor;
+    importButton.highlightColor = IDE_Morph.prototype.frameColor;
+    importButton.pressColor = importButton.highlightColor;
+    importButton.labelMinExtent = new Point(36, 18);
+    importButton.labelShadowOffset = new Point(-1, -1);
+    importButton.labelShadowColor = importButton.highlightColor;
+    importButton.labelColor = TurtleIconMorph.prototype.labelColor;
+    importButton.contrast = this.buttonContrast;
+    importButton.hint = 'Select a sound from the media library';
+    importButton.fixLayout();
+    importButton.setPosition(txt.bottomLeft().add(new Point(0, padding * 2)));
+
+    this.addContents(importButton);
+
     recordButton = new PushButtonMorph(
         ide,
         'recordNewSound',
-        new SymbolMorph('circleSolid', 15)
+        new SymbolMorph('microphone', 15)
     );
     recordButton.padding = 0;
     recordButton.corner = 12;
     recordButton.color = IDE_Morph.prototype.groupColor;
-    recordButton.highlightColor = IDE_Morph.prototype.frameColor.darker(50);
+    recordButton.highlightColor = IDE_Morph.prototype.frameColor;
     recordButton.pressColor = recordButton.highlightColor;
     recordButton.labelMinExtent = new Point(36, 18);
     recordButton.labelShadowOffset = new Point(-1, -1);
@@ -12519,9 +13905,9 @@ JukeboxMorph.prototype.updateList = function () {
     recordButton.contrast = this.buttonContrast;
     recordButton.hint = 'Record a new sound';
     recordButton.fixLayout();
-    recordButton.label.setColor(new Color(255, 20, 20));
     recordButton.setPosition(txt.bottomLeft().add(new Point(0, padding * 2)));
-
+    recordButton.setPosition(txt.bottomLeft().add(new Point(0, padding * 2)));
+    recordButton.setLeft(importButton.right() + padding);
     this.addContents(recordButton);
 
     y = recordButton.bottom() + padding;
@@ -12563,6 +13949,15 @@ JukeboxMorph.prototype.step = function () {
 JukeboxMorph.prototype.removeSound = function (idx) {
     this.sprite.sounds.remove(idx);
     this.updateList();
+};
+
+JukeboxMorph.prototype.importNew = function () {
+    var ide = this.parentThatIsA(IDE_Morph);
+    if (location.protocol === 'file:') {
+        ide.importLocalFile();
+        return;
+    }
+    ide.importMedia('Sounds');
 };
 
 // Jukebox drag & drop
@@ -12744,11 +14139,26 @@ SceneIconMorph.prototype.userMenu = function () {
         return null;
     }
     if (!this.isProjectScene()) {
+        if (!this.isCurrentScene()) {
+            menu.addItem(
+                "launch...",
+                "launchAsTutorial",
+                "open and run this scene as a tutorial\nin a separate pane"
+            );
+            menu.addLine();
+        }
         menu.addItem("rename", "renameScene");
         menu.addItem("delete", "removeScene");
     }
     menu.addItem("export", "exportScene");
     return menu;
+};
+
+SceneIconMorph.prototype.launchAsTutorial = function () {
+    var ide = this.parentThatIsA(IDE_Morph);
+    if (ide) {
+        ide.launchTutorial(this.object);
+    }
 };
 
 SceneIconMorph.prototype.renameScene = function () {
@@ -12819,6 +14229,13 @@ SceneIconMorph.prototype.isProjectScene = function (anIDE) {
     return ide.scenes.indexOf(this.object) === 1;
 };
 
+SceneIconMorph.prototype.isCurrentScene = function (anIDE) {
+    // the currently actife  scene of a project cannot be launched as a
+    // tutorial, because it cannot live in 2 locations at the same time
+    var ide = anIDE || this.parentThatIsA(IDE_Morph);
+    return ide.scene === this.object;
+};
+
 // SceneIconMorph drawing
 
 SceneIconMorph.prototype.render
@@ -12886,13 +14303,15 @@ SceneAlbumMorph.prototype.updateList = function () {
     this.addBack(this.contents);
 
     this.ide.scenes.asArray().forEach((scene, i) => {
-        icon = new SceneIconMorph(scene);
-        if (i < 1) {
-            icon.isDraggable = false; // project scene cannot be rearranged
+        if (!scene.isHiddenInCorral) {
+            icon = new SceneIconMorph(scene);
+            if (i < 1) {
+                icon.isDraggable = false; // project scene cannot be rearranged
+            }
+            icon.setPosition(new Point(x, y));
+            this.addContents(icon);
+            y = icon.bottom() + padding;
         }
-        icon.setPosition(new Point(x, y));
-        this.addContents(icon);
-        y = icon.bottom() + padding;
     });
     this.version = this.ide.scenes.lastChanged;
 
@@ -12923,10 +14342,15 @@ SceneAlbumMorph.prototype.step = function () {
     }
 };
 
-// Wardrobe ops
+// SceneAlbumMorph ops
 
 SceneAlbumMorph.prototype.removeSceneAt = function (idx) {
     this.ide.scenes.remove(idx);
+    if (this.ide.scenes.length() < 2) {
+        this.ide.createCorral(false); // re-create scenes
+        this.ide.fixLayout();
+        return;
+    }
     this.updateList();
 };
 
@@ -13079,6 +14503,8 @@ StageHandleMorph.prototype.mouseMove = function (pos) {
         ide.controlBar.stageSizeButton.refresh();
     }
     ide.setExtent(ide.world().extent());
+    // save the stage size as setting, commented out for now
+    // ide.saveSetting('stagescale', ide.stageRatio);
 };
 
 StageHandleMorph.prototype.mouseDoubleClick = function () {
@@ -13188,7 +14614,7 @@ CamSnapshotDialogMorph.prototype.notSupportedMessage =
 	'Some browsers also require you to access Snap!\n' +
 	'through HTTPS to use the camera.\n\n' +
     'Please replace the "http://" part of the address\n' +
-    'in your browser by "https://" and try again.';
+    'in your browser by "https://" and refresh the page.';
 
 // CamSnapshotDialogMorph instance creation
 

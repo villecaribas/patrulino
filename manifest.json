@@ -1,6 +1,6 @@
 {
-  "name": "PatruLINO!!",
-  "short_name": "PatruLINO!!",
+  "name": "Snap!",
+  "short_name": "Snap!",
   "icons": [{
       "src": "img/snap-icon-72.png",
       "sizes": "72x72",
@@ -43,7 +43,7 @@
       "sizes": "512x512",
       "type": "image/png"
     }],
-  "lang": "pt-BR",
+  "lang": "en-US",
   "start_url": "./snap.html",
   "display": "standalone",
   "background_color": "white",

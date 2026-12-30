@@ -1,72 +1,4 @@
 [
-    {
-    "fileName": "eureka_bg/Angulos.svg",
-    "name": "Angulos"
-  },
-  {
-    "fileName": "eureka_bg/Angulos_180.png",
-    "name": "Angulos_180"
-  },
-  {
-    "fileName": "eureka_bg/Angulos_180.svg",
-    "name": "Angulos_180"
-  },
-  {
-    "fileName": "eureka_bg/Angulos_360.png",
-    "name": "Angulos_360"
-  },
-  {
-    "fileName": "eureka_bg/Angulos_360.svg",
-    "name": "Angulos_360"
-  },
-  {
-    "fileName": "eureka_bg/Angulos_360s.png",
-    "name": "Angulos_360s"
-  },
-  {
-    "fileName": "eureka_bg/Angulos_360s.svg",
-    "name": "Angulos_360s"
-  },
-  {
-    "fileName": "eureka_bg/Coordenadas.svg",
-    "name": "Coordenadas"
-  },
-  {
-    "fileName": "eureka_bg/Coordenadas_sem_guias.svg",
-    "name": "Coordenadas_sem_guias"
-  },
-  {
-    "fileName": "eureka_bg/Coord_bordas.svg",
-    "name": "Coord_bordas"
-  },
-  {
-    "fileName": "eureka_bg/Coord_bordas_sem_numeros.svg",
-    "name": "Coord_bordas_sem_numeros"
-  },
-  {
-    "fileName": "eureka_bg/Grade_12x9.svg",
-    "name": "Grade_12x9"
-  },
-  {
-    "fileName": "eureka_bg/Grade_12x9_xadrez.svg",
-    "name": "Grade_12x9_xadrez"
-  },
-  {
-    "fileName": "eureka_bg/Grade_16x12.svg",
-    "name": "Grade_16x12"
-  },
-  {
-    "fileName": "eureka_bg/Grade_16x12_xadrez.svg",
-    "name": "Grade_16x12_xadrez"
-  },
-  {
-    "fileName": "eureka_bg/Grade_8x6.svg",
-    "name": "Grade_8x6"
-  },
-  {
-    "fileName": "eureka_bg/Grade_8x6_xadrez.svg",
-    "name": "Grade_8x6_xadrez"
-  },
   {
     "fileName": "atom_playground.jpg",
     "name": "Atom Playground",
@@ -136,6 +68,654 @@
   {
     "fileName": "xy-grid.gif",
     "name": "XY Grid",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "Angulos.svg",
+    "name": "Angulos",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "Angulos_180.png",
+    "name": "Angulos 180",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "Angulos_180.svg",
+    "name": "Angulos 180",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "Angulos_360.png",
+    "name": "Angulos 360",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "Angulos_360.svg",
+    "name": "Angulos 360",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "Angulos_360s.png",
+    "name": "Angulos 360 Completos",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "Angulos_360s.svg",
+    "name": "Angulos 360 Completos",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "baseball-field.png",
+    "name": "Baseball Field",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "basketball-court1-a.png",
+    "name": "Basketball Court 1 A",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "basketball-court1-b.png",
+    "name": "Basketball Court 1 B",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "beach_malibu.jpg",
+    "name": "Beach Malibu",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "beach_rio.png",
+    "name": "Beach Rio",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "bench_with_view.jpg",
+    "name": "Bench With View",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "blue_sky.svg",
+    "name": "Blue Sky",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "blue_sky2.svg",
+    "name": "Blue Sky 2",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "blue_sky3.svg",
+    "name": "Blue Sky 3",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "boardwalk.jpg",
+    "name": "Boardwalk",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "brick_wall1.jpg",
+    "name": "Brick Wall 1",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "brick_wall2.jpg",
+    "name": "Brick Wall 2",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "building_at_mit.jpg",
+    "name": "Building At Mit",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "canyon.jpg",
+    "name": "Canyon",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "castle1.png",
+    "name": "Castle 1",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "castle2.png",
+    "name": "Castle 2",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "castle3.png",
+    "name": "Castle 3",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "castle4.png",
+    "name": "Castle 4",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "castle5.jpg",
+    "name": "Castle 5",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "chalkboard.jpg",
+    "name": "Chalkboard",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "circles.svg",
+    "name": "Circles",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "city_with_water.jpg",
+    "name": "City With Water",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "city_with_water2.jpg",
+    "name": "City With Water 2",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "clothing_store.jpg",
+    "name": "Clothing Store",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "Coord_bordas.svg",
+    "name": "Coord nas Bordas",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "Coord_bordas_sem_numeros.svg",
+    "name": "Coord sem Numeros",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "Coordenadas.svg",
+    "name": "Coordenadas",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "Coordenadas_sem_guias.svg",
+    "name": "Coordenadas sem Guias",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "doily.svg",
+    "name": "Doily",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "driveway.jpg",
+    "name": "Driveway",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "flower_bed.jpg",
+    "name": "Flower Bed",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "flowers.gif",
+    "name": "Flowers",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "forest.jpg",
+    "name": "Forest",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "garden_rock.jpg",
+    "name": "Garden Rock",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "gingerbread.png",
+    "name": "Gingerbread",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "goal1.png",
+    "name": "Goal 1",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "goal2.png",
+    "name": "Goal 2",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "Grade_12x9.svg",
+    "name": "Grade 12x9",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "Grade_12x9_xadrez.svg",
+    "name": "Xadrez 12x9",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "Grade_16x12.svg",
+    "name": "Grade 16x12",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "Grade_16x12_xadrez.svg",
+    "name": "Xadrez 16x12",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "Grade_8x6.svg",
+    "name": "Grade 8x6",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "Grade_8x6_xadrez.svg",
+    "name": "Xadrez 8x6",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "graffiti.jpg",
+    "name": "Graffiti",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "grand_canyon.jpg",
+    "name": "Grand Canyon",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "gravel_desert.jpg",
+    "name": "Gravel Desert",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "greek_theater.png",
+    "name": "Greek Theater",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "hall.jpg",
+    "name": "Hall",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "hallway_outdoors.jpg",
+    "name": "Hallway Outdoors",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "hay_field.jpg",
+    "name": "Hay Field",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "hearts1.svg",
+    "name": "Hearts 1",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "hearts2.svg",
+    "name": "Hearts 2",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "hill.jpg",
+    "name": "Hill",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "houses.jpg",
+    "name": "Houses",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "kitchen.jpg",
+    "name": "Kitchen",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "lake.jpg",
+    "name": "Lake",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "light.svg",
+    "name": "Light",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "metro1.png",
+    "name": "Metro 1",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "moon.jpg",
+    "name": "Moon",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "neon_tunnel.svg",
+    "name": "Neon Tunnel",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "night_city.gif",
+    "name": "Night City",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "parking-ramp.jpg",
+    "name": "Parking Ramp",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "party.svg",
+    "name": "Party",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "playing-field.png",
+    "name": "Playing Field",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "pool.jpg",
+    "name": "Pool",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "purple.svg",
+    "name": "Purple",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "rays.svg",
+    "name": "Rays",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "room1.jpg",
+    "name": "Room 1",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "room2.jpg",
+    "name": "Room 2",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "room3.jpg",
+    "name": "Room 3",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "route66.jpg",
+    "name": "Route 66",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "school1.gif",
+    "name": "School 1",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "school2.jpg",
+    "name": "School 2",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "slopes.svg",
+    "name": "Slopes",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "space.svg",
+    "name": "Space",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "sparkling.svg",
+    "name": "Sparkling",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "spotlight-stage.jpg",
+    "name": "Spotlight Stage",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "spotlight-stage2.svg",
+    "name": "Spotlight Stage 2",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "stage1.png",
+    "name": "Stage 1",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "stage2.png",
+    "name": "Stage 2",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "stars.gif",
+    "name": "Stars",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "stripes.svg",
+    "name": "Stripes",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "the_movies_inside.jpg",
+    "name": "The Movies Inside",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "the_movies_outside.jpg",
+    "name": "The Movies Outside",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "track.svg",
+    "name": "Track",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "train_tracks1.jpg",
+    "name": "Train Tracks 1",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "train_tracks2.gif",
+    "name": "Train Tracks 2",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "tree-gifts.png",
+    "name": "Tree Gifts",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "tree.jpg",
+    "name": "Tree",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "underwater1.png",
+    "name": "Underwater 1",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "underwater2.png",
+    "name": "Underwater 2",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "underwater3.gif",
+    "name": "Underwater 3",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "urban1.png",
+    "name": "Urban 1",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "urban2.png",
+    "name": "Urban 2",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "village.jpg",
+    "name": "Village",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "water_and_rocks.jpg",
+    "name": "Water And Rocks",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "wave.jpg",
+    "name": "Wave",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "winter-lights.svg",
+    "name": "Winter Lights",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "winter.svg",
+    "name": "Winter",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "woods.gif",
+    "name": "Woods",
+    "translations": {
+    }
+  },
+  {
+    "fileName": "woods_and_bench.jpg",
+    "name": "Woods And Bench",
     "translations": {
     }
   }
