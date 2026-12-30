@@ -3934,8 +3934,8 @@ IDE_Morph.prototype.applySavedSettings = function () {
         this.userLanguage = null;
     }
 
-    //  click
-    if (click && !BlockMorph.prototype.snapSound) {
+    // click
+    if (click !== 'false' && !BlockMorph.prototype.snapSound) {
         BlockMorph.prototype.toggleSnapSound();
     }
 
@@ -8485,7 +8485,7 @@ IDE_Morph.prototype.accessibilityMenu = function () {
             if (BlockMorph.prototype.snapSound) {
                 this.saveSetting('click', true);
             } else {
-                this.removeSetting('click');
+                this.saveSetting('click', false);
             }
         },
         BlockMorph.prototype.snapSound,
@@ -8601,7 +8601,7 @@ IDE_Morph.prototype.ideSettingsMenu = function () {
             if (BlockMorph.prototype.snapSound) {
                 this.saveSetting('click', true);
             } else {
-                this.removeSetting('click');
+                this.saveSetting('click', false);
             }
         },
         BlockMorph.prototype.snapSound,
