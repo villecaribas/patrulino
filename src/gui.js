@@ -3339,6 +3339,29 @@ IDE_Morph.prototype.droppedImage = function (aCanvas, name, embeddedData, src) {
     );
 };
 
+IDE_Morph.prototype.encodeSVG = function (aString) {
+    // answer the base64 encoding of the given SVG source as UTF-8,
+    // because btoa() by itself corrupts - or rejects - accents and symbols
+    var binary = '';
+    new TextEncoder().encode(aString).forEach(byte =>
+        binary += String.fromCharCode(byte)
+    );
+    return btoa(binary);
+};
+
+IDE_Morph.prototype.decodeSVG = function (base64) {
+    // answer the SVG source for the given base64 string, assuming UTF-8.
+    // fall back to one byte per character for other encodings, e.g. Latin-1
+    var binary = atob(base64);
+    try {
+        return new TextDecoder('utf-8', {fatal: true}).decode(
+            Uint8Array.from(binary, char => char.charCodeAt(0))
+        );
+    } catch (err) {
+        return binary;
+    }
+};
+
 IDE_Morph.prototype.droppedSVG = function (anImage, name) {
     if (this.config.noImports) {return; }
 
@@ -3351,7 +3374,7 @@ IDE_Morph.prototype.droppedSVG = function (anImage, name) {
             // usually 26 from "data:image/svg+xml;base64,"
         svgStrEncoded = anImage.src.substring(headerLenght),
         svgObj = new DOMParser().parseFromString(
-            atob(svgStrEncoded), "image/svg+xml"
+            this.decodeSVG(svgStrEncoded), "image/svg+xml"
         ).firstElementChild,
         normalizing = true; // false; // v11.1: always reconfigure SVGs
 
@@ -3402,7 +3425,7 @@ IDE_Morph.prototype.droppedSVG = function (anImage, name) {
         svgObj.setAttribute('width', w);
         svgObj.setAttribute('height', h);
         svgNormalized.src = 'data:image/svg+xml;base64,' +
-            btoa(new XMLSerializer().serializeToString(svgObj));
+            this.encodeSVG(new XMLSerializer().serializeToString(svgObj));
         myself = this;
         svgNormalized.onload = () => myself.loadSVG(svgNormalized, name);
     } else {
@@ -5513,12 +5536,17 @@ IDE_Morph.prototype.resourceURL = function () {
     return path.concat(args).join('/');
 };
 
+IDE_Morph.prototype.mediaVersion = '2026-12-31';
+    // change this whenever existing costumes, backgrounds or sounds are
+    // edited, so browsers fetch them again instead of using cached copies
+
 IDE_Morph.prototype.getMediaList = function (dirname, callback) {
     // Invoke the given callback with a list of files in a directory
     // based on the contents file.
     // If no callback is specified, synchronously return the list of files
     // Note: Synchronous fetching has been deprecated and should be switched
-    var url = this.resourceURL(dirname, `${dirname.toUpperCase()}.json`),
+    var url = this.resourceURL(dirname, `${dirname.toUpperCase()}.json`) +
+            '?version=' + this.mediaVersion,
         async = callback instanceof Function,
         data;
 
@@ -5771,9 +5799,12 @@ IDE_Morph.prototype.popupMediaImportDialog = function (folderName, items) {
             .forEach(child => child.destroy());
         items.forEach(item => {
             // Caution: creating very many thumbnails can take a long time!
-            var url = myself.resourceURL(folderName, item.fileName),
+            var url = myself.resourceURL(folderName, item.fileName) +
+                    '?version=' + myself.mediaVersion,
                 img = new Image(),
-                suffix = url.slice(url.lastIndexOf('.') + 1).toLowerCase(),
+                suffix = item.fileName.slice(
+                    item.fileName.lastIndexOf('.') + 1
+                ).toLowerCase(),
                 isSVG = suffix === 'svg' && !MorphicPreferences.rasterizeSVGs,
                 isSound = contains(['wav', 'mp3'], suffix),
                 icon;
@@ -5816,7 +5847,7 @@ IDE_Morph.prototype.popupMediaImportDialog = function (folderName, items) {
                 myself.getURL(
                     url,
                     txt => img.src = 'data:image/svg+xml;base64,' +
-                        window.btoa(txt)
+                        myself.encodeSVG(txt)
                 );
             } else {
                 img.onload = function () {

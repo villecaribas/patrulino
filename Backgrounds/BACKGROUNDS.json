@@ -79,13 +79,6 @@
     "category": "Patrulha Eureka"
   },
   {
-    "fileName": "patrulhaeureka/Angulos_180.png",
-    "name": "Angulos 180",
-    "translations": {
-    },
-    "category": "Patrulha Eureka"
-  },
-  {
     "fileName": "patrulhaeureka/Angulos_180.svg",
     "name": "Angulos 180",
     "translations": {
@@ -93,22 +86,8 @@
     "category": "Patrulha Eureka"
   },
   {
-    "fileName": "patrulhaeureka/Angulos_360.png",
-    "name": "Angulos 360",
-    "translations": {
-    },
-    "category": "Patrulha Eureka"
-  },
-  {
     "fileName": "patrulhaeureka/Angulos_360.svg",
     "name": "Angulos 360",
-    "translations": {
-    },
-    "category": "Patrulha Eureka"
-  },
-  {
-    "fileName": "patrulhaeureka/Angulos_360s.png",
-    "name": "Angulos 360 Completos",
     "translations": {
     },
     "category": "Patrulha Eureka"
