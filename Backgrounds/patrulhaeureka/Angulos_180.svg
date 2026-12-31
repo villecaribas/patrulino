@@ -8,10 +8,10 @@
    version="1.1"
    id="svg5"
    inkscape:version="1.1.2 (b8e25be833, 2022-02-05)"
-   sodipodi:docname="Angulos_360s.svg"
-   inkscape:export-filename="C:\Users\UsuarioLocal\Downloads\Backgrounds\Angulos_360.png"
-   inkscape:export-xdpi="216"
-   inkscape:export-ydpi="216"
+   sodipodi:docname="Angulos_180.svg"
+   inkscape:export-filename="C:\Users\UsuarioLocal\Downloads\Backgrounds\Angulos_0-360_completo.png"
+   inkscape:export-xdpi="25.4"
+   inkscape:export-ydpi="25.4"
    xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
    xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
    xmlns="http://www.w3.org/2000/svg"
@@ -27,7 +27,7 @@
      inkscape:document-units="mm"
      showgrid="false"
      inkscape:zoom="2.09375"
-     inkscape:cx="238.32836"
+     inkscape:cx="243.58209"
      inkscape:cy="180.0597"
      inkscape:window-width="1920"
      inkscape:window-height="1017"
@@ -118,7 +118,7 @@
        id="g895"
        transform="matrix(0.27135076,0,0,0.27135076,-2.656919,-1.2220763)">
       <circle
-         style="display:inline;fill:none;stroke:#000000;stroke-width:0.91909;stroke-miterlimit:4;stroke-dasharray:0.91909, 2.75727;stroke-dashoffset:1.83818"
+         style="fill:none;stroke:#000000;stroke-width:0.91909;stroke-miterlimit:4;stroke-dasharray:0.91909, 2.75727;stroke-dashoffset:1.83818"
          id="path846"
          cx="243.80673"
          cy="180.0137"
@@ -159,14 +159,14 @@
     <text
        xml:space="preserve"
        style="font-size:3.82906px;line-height:1.25;font-family:sans-serif;stroke-width:0.0717948"
-       x="62.567909"
+       x="62.425743"
        y="5.1878943"
        id="text3901"><tspan
          sodipodi:role="line"
          id="tspan3899"
          style="font-size:3.82906px;stroke-width:0.0717948"
-         x="62.567909"
-         y="5.1878943">0º (360º)</tspan></text>
+         x="62.425743"
+         y="5.1878943">0&#186;</tspan></text>
     <text
        xml:space="preserve"
        style="font-size:3.82906px;line-height:1.25;font-family:sans-serif;stroke-width:0.0717948"
@@ -177,7 +177,7 @@
          id="tspan5736"
          style="font-size:3.82906px;stroke-width:0.0717948"
          x="92.607246"
-         y="18.075136">45º</tspan></text>
+         y="18.075136">45&#186;</tspan></text>
     <text
        xml:space="preserve"
        style="font-size:3.82906px;line-height:1.25;font-family:sans-serif;stroke-width:0.0717948"
@@ -188,62 +188,62 @@
          id="tspan9016"
          style="font-size:3.82906px;stroke-width:0.0717948"
          x="105.81589"
-         y="48.642208">90º</tspan></text>
+         y="48.642208">90&#186;</tspan></text>
     <text
        xml:space="preserve"
        style="font-size:3.82906px;line-height:1.25;font-family:sans-serif;stroke-width:0.0717948"
-       x="92.515205"
+       x="91.456871"
        y="80.471382"
        id="text9226"><tspan
          sodipodi:role="line"
          id="tspan9224"
          style="font-size:3.82906px;stroke-width:0.0717948"
-         x="92.515205"
-         y="80.471382">135º</tspan></text>
+         x="91.456871"
+         y="80.471382">135&#186;</tspan></text>
     <text
        xml:space="preserve"
        style="font-size:3.82906px;line-height:1.25;font-family:sans-serif;stroke-width:0.0717948"
-       x="60.354969"
-       y="92.76236"
+       x="58.767471"
+       y="92.233192"
        id="text9332"><tspan
          sodipodi:role="line"
          id="tspan9330"
          style="font-size:3.82906px;stroke-width:0.0717948"
-         x="60.354969"
-         y="92.76236">180º</tspan></text>
+         x="58.767471"
+         y="92.233192">&#177;180&#186;</tspan></text>
     <text
        xml:space="preserve"
        style="font-size:3.82906px;line-height:1.25;font-family:sans-serif;stroke-width:0.0717948"
-       x="27.940971"
-       y="80.495697"
+       x="25.855886"
+       y="80.369331"
        id="text10086"><tspan
          sodipodi:role="line"
          id="tspan10084"
          style="font-size:3.82906px;stroke-width:0.0717948"
-         x="27.940971"
-         y="80.495697">225º</tspan></text>
+         x="25.855886"
+         y="80.369331">-135&#186;</tspan></text>
     <text
        xml:space="preserve"
        style="font-size:3.82906px;line-height:1.25;font-family:sans-serif;stroke-width:0.0717948"
-       x="12.851169"
-       y="48.768429"
+       x="14.422877"
+       y="48.618366"
        id="text11026"><tspan
          sodipodi:role="line"
          id="tspan11024"
          style="font-size:3.82906px;stroke-width:0.0717948"
-         x="12.851169"
-         y="48.768429">270º</tspan></text>
+         x="14.422877"
+         y="48.618366">-90&#186;</tspan></text>
     <text
        xml:space="preserve"
        style="font-size:3.82906px;line-height:1.25;font-family:sans-serif;stroke-width:0.0717948"
-       x="28.824703"
-       y="17.16736"
+       x="28.406097"
+       y="17.822895"
        id="text12394"><tspan
          sodipodi:role="line"
          id="tspan12392"
          style="font-size:3.82906px;stroke-width:0.0717948"
-         x="28.824703"
-         y="17.16736">315º</tspan></text>
+         x="28.406097"
+         y="17.822895">-45&#186;</tspan></text>
     <g
        id="g19383"
        transform="translate(7.5972279e-5,-0.23055713)">

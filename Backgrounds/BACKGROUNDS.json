@@ -72,46 +72,53 @@
     }
   },
   {
-    "fileName": "Angulos.svg",
+    "fileName": "patrulhaeureka/Angulos.svg",
     "name": "Angulos",
     "translations": {
-    }
+    },
+    "category": "Patrulha Eureka"
   },
   {
-    "fileName": "Angulos_180.png",
+    "fileName": "patrulhaeureka/Angulos_180.png",
     "name": "Angulos 180",
     "translations": {
-    }
+    },
+    "category": "Patrulha Eureka"
   },
   {
-    "fileName": "Angulos_180.svg",
+    "fileName": "patrulhaeureka/Angulos_180.svg",
     "name": "Angulos 180",
     "translations": {
-    }
+    },
+    "category": "Patrulha Eureka"
   },
   {
-    "fileName": "Angulos_360.png",
+    "fileName": "patrulhaeureka/Angulos_360.png",
     "name": "Angulos 360",
     "translations": {
-    }
+    },
+    "category": "Patrulha Eureka"
   },
   {
-    "fileName": "Angulos_360.svg",
+    "fileName": "patrulhaeureka/Angulos_360.svg",
     "name": "Angulos 360",
     "translations": {
-    }
+    },
+    "category": "Patrulha Eureka"
   },
   {
-    "fileName": "Angulos_360s.png",
+    "fileName": "patrulhaeureka/Angulos_360s.png",
     "name": "Angulos 360 Completos",
     "translations": {
-    }
+    },
+    "category": "Patrulha Eureka"
   },
   {
-    "fileName": "Angulos_360s.svg",
+    "fileName": "patrulhaeureka/Angulos_360s.svg",
     "name": "Angulos 360 Completos",
     "translations": {
-    }
+    },
+    "category": "Patrulha Eureka"
   },
   {
     "fileName": "baseball-field.png",
@@ -258,28 +265,32 @@
     }
   },
   {
-    "fileName": "Coord_bordas.svg",
+    "fileName": "patrulhaeureka/Coord_bordas.svg",
     "name": "Coord nas Bordas",
     "translations": {
-    }
+    },
+    "category": "Patrulha Eureka"
   },
   {
-    "fileName": "Coord_bordas_sem_numeros.svg",
+    "fileName": "patrulhaeureka/Coord_bordas_sem_numeros.svg",
     "name": "Coord sem Numeros",
     "translations": {
-    }
+    },
+    "category": "Patrulha Eureka"
   },
   {
-    "fileName": "Coordenadas.svg",
+    "fileName": "patrulhaeureka/Coordenadas.svg",
     "name": "Coordenadas",
     "translations": {
-    }
+    },
+    "category": "Patrulha Eureka"
   },
   {
-    "fileName": "Coordenadas_sem_guias.svg",
+    "fileName": "patrulhaeureka/Coordenadas_sem_guias.svg",
     "name": "Coordenadas sem Guias",
     "translations": {
-    }
+    },
+    "category": "Patrulha Eureka"
   },
   {
     "fileName": "doily.svg",
@@ -336,40 +347,46 @@
     }
   },
   {
-    "fileName": "Grade_12x9.svg",
+    "fileName": "patrulhaeureka/Grade_12x9.svg",
     "name": "Grade 12x9",
     "translations": {
-    }
+    },
+    "category": "Patrulha Eureka"
   },
   {
-    "fileName": "Grade_12x9_xadrez.svg",
+    "fileName": "patrulhaeureka/Grade_12x9_xadrez.svg",
     "name": "Xadrez 12x9",
     "translations": {
-    }
+    },
+    "category": "Patrulha Eureka"
   },
   {
-    "fileName": "Grade_16x12.svg",
+    "fileName": "patrulhaeureka/Grade_16x12.svg",
     "name": "Grade 16x12",
     "translations": {
-    }
+    },
+    "category": "Patrulha Eureka"
   },
   {
-    "fileName": "Grade_16x12_xadrez.svg",
+    "fileName": "patrulhaeureka/Grade_16x12_xadrez.svg",
     "name": "Xadrez 16x12",
     "translations": {
-    }
+    },
+    "category": "Patrulha Eureka"
   },
   {
-    "fileName": "Grade_8x6.svg",
+    "fileName": "patrulhaeureka/Grade_8x6.svg",
     "name": "Grade 8x6",
     "translations": {
-    }
+    },
+    "category": "Patrulha Eureka"
   },
   {
-    "fileName": "Grade_8x6_xadrez.svg",
+    "fileName": "patrulhaeureka/Grade_8x6_xadrez.svg",
     "name": "Xadrez 8x6",
     "translations": {
-    }
+    },
+    "category": "Patrulha Eureka"
   },
   {
     "fileName": "graffiti.jpg",

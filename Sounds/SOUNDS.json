@@ -64,5 +64,89 @@
     "name": "Pop",
     "translations": {
     }
+  },
+  {
+    "fileName": "patrulhaeureka/explosao01.wav",
+    "name": "Explosão 1",
+    "translations": {
+    },
+    "category": "Patrulha Eureka"
+  },
+  {
+    "fileName": "patrulhaeureka/explosao02.wav",
+    "name": "Explosão 2",
+    "translations": {
+    },
+    "category": "Patrulha Eureka"
+  },
+  {
+    "fileName": "patrulhaeureka/explosao03.wav",
+    "name": "Explosão 3",
+    "translations": {
+    },
+    "category": "Patrulha Eureka"
+  },
+  {
+    "fileName": "patrulhaeureka/explosao04.wav",
+    "name": "Explosão 4",
+    "translations": {
+    },
+    "category": "Patrulha Eureka"
+  },
+  {
+    "fileName": "patrulhaeureka/explosao05.wav",
+    "name": "Explosão 5",
+    "translations": {
+    },
+    "category": "Patrulha Eureka"
+  },
+  {
+    "fileName": "patrulhaeureka/explosao06.wav",
+    "name": "Explosão 6",
+    "translations": {
+    },
+    "category": "Patrulha Eureka"
+  },
+  {
+    "fileName": "patrulhaeureka/Aplausos.wav",
+    "name": "Aplausos",
+    "translations": {
+    },
+    "category": "Patrulha Eureka"
+  },
+  {
+    "fileName": "patrulhaeureka/boing.wav",
+    "name": "Boing",
+    "translations": {
+    },
+    "category": "Patrulha Eureka"
+  },
+  {
+    "fileName": "patrulhaeureka/Boo.wav",
+    "name": "Vaia",
+    "translations": {
+    },
+    "category": "Patrulha Eureka"
+  },
+  {
+    "fileName": "patrulhaeureka/laser1.wav",
+    "name": "Laser 1",
+    "translations": {
+    },
+    "category": "Patrulha Eureka"
+  },
+  {
+    "fileName": "patrulhaeureka/laser2.wav",
+    "name": "Laser 2",
+    "translations": {
+    },
+    "category": "Patrulha Eureka"
+  },
+  {
+    "fileName": "patrulhaeureka/laser3.wav",
+    "name": "Laser 3",
+    "translations": {
+    },
+    "category": "Patrulha Eureka"
   }
 ]
